@@ -12,7 +12,7 @@ extern "C" {
     #[wasm_bindgen(js_namespace = capyVault, js_name = ready, catch)]
     fn js_ready() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = commit, catch)]
-    fn js_commit() -> Result<js_sys::Promise, JsValue>;
+    fn js_commit(slot: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = discard, catch)]
     fn js_discard() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = unlock, catch)]
@@ -46,9 +46,9 @@ pub async fn unlock(keys: &str) -> Result<Option<String>, String> {
     Ok(call(js_unlock(keys)).await?.as_string())
 }
 
-/// Server đã lưu slot của khóa mới → giữ khóa trên máy.
-pub async fn commit() -> Result<(), String> {
-    call(js_commit()).await.map(drop)
+/// Server đã lưu đúng `slot` này → giữ khóa tương ứng trên máy.
+pub async fn commit(slot: &str) -> Result<(), String> {
+    call(js_commit(slot)).await.map(drop)
 }
 
 /// Không lưu được slot → bỏ khóa mới (chưa mã hóa gì bằng nó); passkey đang chờ giữ để thử lại.

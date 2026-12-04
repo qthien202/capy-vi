@@ -69,13 +69,15 @@ pub fn unlock(state: AppState) {
         trigger(state); // chưa lấy được danh sách khóa (vd. vừa offline) → thử lại từ đầu
         return;
     };
+    // Khóa nút ngay (đồng bộ, vẫn trong cử chỉ người dùng): bấm hai lần không tạo hai khóa.
+    state.sync.set(SyncStatus::Syncing);
     spawn_local(async move {
         let status = match vault::unlock(&keys).await {
             Ok(None) => None,
             // Khóa mới chỉ được giữ trên máy khi server đã lưu bản bọc: không bao giờ mã hóa bằng
             // một khóa mà máy khác không mở được.
-            Ok(Some(slot)) => match call("POST", "/api/keys", Some(slot.into()), true).await {
-                Ok(_) => match vault::commit().await {
+            Ok(Some(slot)) => match call("POST", "/api/keys", Some(slot.clone().into()), true).await {
+                Ok(_) => match vault::commit(&slot).await {
                     Ok(()) => None,
                     Err(e) => Some(SyncStatus::Failed(e)),
                 },
@@ -159,7 +161,7 @@ async fn run(state: AppState) -> Result<(), Error> {
         if pulled < PAGE_SIZE && db::outbox().await?.is_empty() {
             return match unreadable {
                 0 => Ok(()),
-                n => Err(Error::Local(format!("{n} khoản trên máy chủ không mở được bằng khóa của máy này"))),
+                n => Err(Error::Local(format!("{n} khoản trên máy chủ không mở được hoặc bị hỏng"))),
             };
         }
     }

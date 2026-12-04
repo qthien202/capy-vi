@@ -77,17 +77,19 @@
     const data = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
     const wrapped = new Uint8Array(await crypto.subtle.wrapKey('raw', data, await kek(prf), 'AES-KW'));
     // Bản giữ trên máy không xuất được.
-    staged = await crypto.subtle.importKey('raw', await crypto.subtle.exportKey('raw', data), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return JSON.stringify({ credential, wrapped: b64(wrapped) });
+    const local = await crypto.subtle.importKey('raw', await crypto.subtle.exportKey('raw', data), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const slot = JSON.stringify({ credential, wrapped: b64(wrapped) });
+    staged = { key: local, slot };
+    return slot;
   };
 
   window.capyVault = {
     ready: async () => !!(await dataKey()),
 
-    // Server đã lưu slot của khóa mới: giờ mới giữ khóa trên máy và bỏ passkey đang chờ.
-    commit: async () => {
-      if (!staged) return;
-      await keep(staged);
+    // Server đã lưu đúng slot này: giờ mới giữ khóa tương ứng trên máy và bỏ passkey đang chờ.
+    commit: async (slot) => {
+      if (staged?.slot !== slot) throw new Error('Khóa đã đổi, hãy mở khóa lại');
+      await keep(staged.key);
       staged = null;
       pending = null;
       await save('pending', null);
