@@ -10,14 +10,21 @@ pub async fn list(req: Request, ctx: RouteContext<()>) -> Result<Response> {
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    let slots: Vec<KeySlot> = ctx
-        .d1("DB")?
+    let db = ctx.d1("DB")?;
+    let slots: Vec<KeySlot> = db
         .prepare("SELECT credential, wrapped FROM key_slots WHERE user_id = ?1")
         .bind(&[user.as_str().into()])?
         .all()
         .await?
         .results()?;
-    Response::from_json(&Keys { user, slots })
+    let name = db
+        .prepare("SELECT name FROM users WHERE id = ?1")
+        .bind(&[user.as_str().into()])?
+        .first::<String>(Some("name"))
+        .await
+        .ok()
+        .flatten();
+    Response::from_json(&Keys { user, name, slots })
 }
 
 pub async fn add(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {

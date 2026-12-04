@@ -4,6 +4,7 @@
 
 use capy_core::id;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::use_navigate;
 
@@ -37,13 +38,39 @@ pub fn Login() -> impl IntoView {
     Effect::new(move |_| {
         if state.sync.get() == SyncStatus::Locked {
             held.set(true);
+            // Tên của tài khoản đang giữ phiên (server trả về) — điền sẵn nếu chưa gõ gì.
+            if name.get_untracked().trim().is_empty() {
+                name.set(prefs::username());
+            }
         }
     });
+    // Không phải tài khoản của mình / muốn tạo tài khoản mới: thoát hẳn phiên đang giữ (xóa dữ liệu
+    // của nó trên máy), app mở lại ở màn hình đăng nhập trống.
+    let leave = move |_| {
+        let who = match prefs::username() {
+            n if n.is_empty() => "tài khoản đang đăng nhập".to_string(),
+            n => format!("tài khoản {n}"),
+        };
+        let ok = window()
+            .confirm_with_message(&format!("Thoát {who} trên máy này?\nDữ liệu của tài khoản đó trên máy sẽ được xóa (dữ liệu đã đồng bộ vẫn còn, đăng nhập lại để tải về)."))
+            .unwrap_or(false);
+        if ok {
+            state.sync.set(SyncStatus::Syncing);
+            spawn_local(async move {
+                if let Err(m) = sync::sign_out().await {
+                    state.sync.set(SyncStatus::Failed(m));
+                }
+            });
+        }
+    };
     let message = move || match state.sync.get() {
         SyncStatus::Failed(m) => m,
         SyncStatus::Syncing => "Đang xác thực…".into(),
         // Đã có phiên nhưng máy chưa có khóa dữ liệu (thường: vừa tạo tài khoản, iPhone chưa trả khóa).
-        SyncStatus::Locked => format!("Bấm Đăng nhập bằng {} để hoàn tất", biometric()),
+        SyncStatus::Locked => match prefs::username() {
+            n if n.is_empty() => format!("Máy này đang đăng nhập một tài khoản — bấm Đăng nhập bằng {} để hoàn tất", biometric()),
+            n => format!("Máy này đang đăng nhập tài khoản {n} — bấm Đăng nhập bằng {} để hoàn tất", biometric()),
+        },
         _ => String::new(),
     };
 
@@ -64,7 +91,10 @@ pub fn Login() -> impl IntoView {
             if !mine.is_empty() {
                 name.set(mine);
             }
-            return state.sync.set(SyncStatus::Failed(format!("Máy này đang đăng nhập {who} — bấm Đăng nhập bằng {} để hoàn tất", biometric())));
+            return state.sync.set(SyncStatus::Failed(format!(
+                "Máy này đang đăng nhập {who} — bấm Đăng nhập bằng {} để hoàn tất, hoặc thoát tài khoản này để tạo tài khoản mới",
+                biometric()
+            )));
         }
         match id::username(&name.get_untracked()) {
             Some(n) => {
@@ -116,6 +146,11 @@ pub fn Login() -> impl IntoView {
                 <button class="btn light press" type="button" prop:disabled=busy on:click=sign_up>
                     "Tạo tài khoản mới"
                 </button>
+                <Show when=move || held.get()>
+                    <button class="login-leave" type="button" prop:disabled=busy on:click=leave>
+                        "Không phải bạn? Thoát tài khoản này"
+                    </button>
+                </Show>
             </div>
         </section>
     }
