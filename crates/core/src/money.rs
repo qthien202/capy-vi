@@ -1,3 +1,5 @@
+use crate::expense::MAX_AMOUNT;
+
 /// 45000 → "45.000đ" (dấu chấm ngăn nghìn kiểu Việt Nam).
 pub fn vnd(amount: i64) -> String {
     format!("{}đ", group(amount))
@@ -21,16 +23,17 @@ pub fn group(amount: i64) -> String {
 
 /// 1_520_000 → "1.520k" — dùng cho nhãn biểu đồ chật chỗ.
 pub fn short(amount: i64) -> String {
-    format!("{}k", group(amount / 1000))
+    if amount.abs() < 1000 { vnd(amount) } else { format!("{}k", group(amount / 1000)) }
 }
 
-/// "45.000", "45000", "45,000đ" → 45000. Bỏ mọi ký tự không phải số.
+/// "45.000", "45000", "45,000đ" → 45000. Bỏ mọi ký tự không phải số, tối đa `MAX_AMOUNT`.
 pub fn parse(input: &str) -> i64 {
     input
         .chars()
         .filter(char::is_ascii_digit)
         .take(15) // chặn tràn i64
         .fold(0, |acc, d| acc * 10 + (d as i64 - '0' as i64))
+        .min(MAX_AMOUNT)
 }
 
 #[cfg(test)]
@@ -45,6 +48,7 @@ mod tests {
         assert_eq!(vnd(4_320_000), "4.320.000đ");
         assert_eq!(group(-70_000), "−70.000");
         assert_eq!(short(1_520_000), "1.520k");
+        assert_eq!(short(500), "500đ");
     }
 
     #[test]
@@ -52,6 +56,6 @@ mod tests {
         assert_eq!(parse("45.000"), 45_000);
         assert_eq!(parse("45,000đ"), 45_000);
         assert_eq!(parse(""), 0);
-        assert_eq!(parse("9999999999999999999999"), 999_999_999_999_999);
+        assert_eq!(parse("9999999999999999999999"), MAX_AMOUNT);
     }
 }
