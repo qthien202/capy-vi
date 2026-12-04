@@ -21,9 +21,10 @@ ACCESS_AUD = "REPLACE_WITH_ACCESS_AUD"
 [[d1_databases]]
 binding = "DB"
 database_name = "capy-vi"
-database_id = "REPLACE_AFTER_wrangler_d1_create"
+database_id = "35c0c46e-1c52-46f5-93f5-c8eced81ec3f"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
+# Ảnh đã nén (≤1 MB/ảnh), khóa `<email>/<uuid>.jpg`.
+[[kv_namespaces]]
 binding = "PHOTOS"
-bucket_name = "capy-vi-photos"
+id = "b18ef25b2d3e45c4bf1617655a09871a"
