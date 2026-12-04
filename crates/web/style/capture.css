@@ -7,7 +7,8 @@
 .capture[data-step="form"] .step-form,
 .capture[data-step="done"] .step-done { display: flex; }
 
-.app:has(.capture[data-step="camera"]) { background: var(--ink); color: #FFF; padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
+.app:has(.capture[data-step="camera"]) { background: var(--ink); color: #FFF; }
+.app:has(.capture[data-step="camera"]) .scroll { padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
 
 .round-btn {
   width: 44px; height: 44px; border-radius: 50%; flex: none;

@@ -5,7 +5,7 @@
 A photo-first expense tracker for iPhone. It is a PWA written in Rust and runs on Cloudflare.
 
 - **Offline-first**: expenses are written to IndexedDB on the device first and sync automatically when online.
-- **Cloudflare**: one Worker serves both the app and the API. Records live in D1; photos live in Workers KV, compressed to about 200 KB on the device before upload. Both fit the free plan, no payment card needed.
+- **Cloudflare**: Pages serves the app at `capy-vi.pages.dev` and proxies `/api/*` to a Worker over a service binding. Records live in D1; photos live in Workers KV, compressed to about 200 KB on the device before upload. Both fit the free plan, no payment card needed.
 - **Sign-in** is handled by Cloudflare Access (one-time code by email), so the app has no login code of its own.
 
 ## Layout
@@ -14,6 +14,7 @@ A photo-first expense tracker for iPhone. It is a PWA written in Rust and runs o
 crates/
   core/  shared types, money formatting, stats, sync protocol, JWT parsing (with tests)
   web/   Leptos → WASM app (Trunk): pages/, components/, db.rs (IndexedDB), camera.rs, sync.rs
+         functions/api/[[path]].js forwards /api/* to the Worker (Pages Function)
   api/   Cloudflare Worker: /api/sync (D1), /api/photos/:id (KV), migrations/
 prototype/  HTML design prototype
 ```
@@ -38,12 +39,14 @@ cd crates/api
 npx wrangler d1 create capy-vi                 # copy database_id into wrangler.toml
 npx wrangler kv namespace create PHOTOS        # copy the id into [[kv_namespaces]] in wrangler.toml
 npx wrangler d1 migrations apply capy-vi --remote
-(cd ../web && trunk build --release) && npx wrangler deploy
+npx wrangler deploy                            # API Worker (no public workers.dev URL)
+cd ../web && trunk build --release
+npx wrangler pages deploy --branch main        # app at https://capy-vi.pages.dev
 ```
 
-Turn on sign-in: **Zero Trust → Access → Applications → Add (Self-hosted)** for the Worker's domain
-(`capy-vi.<subdomain>.workers.dev` or a custom domain), with a policy that allows only your email.
-Then fill in `crates/api/wrangler.toml` and deploy again:
+Turn on sign-in: **Zero Trust → Access → Applications → Add (Self-hosted)** for `capy-vi.pages.dev`
+(or a custom domain), with a policy that allows only your email.
+Then fill in `crates/api/wrangler.toml` and deploy the Worker again:
 
 - `ACCESS_TEAM_DOMAIN` = `<team>.cloudflareaccess.com`
 - `ACCESS_AUD` = the *Application Audience (AUD) Tag* of that Access application

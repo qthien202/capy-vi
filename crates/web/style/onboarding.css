@@ -1,5 +1,5 @@
 /* Onboarding: 4 trang vuốt ngang (scroll-snap như UIPageViewController) */
-.app:has(.onboarding) { padding-bottom: 0; }
+.app:has(.onboarding) .scroll { padding-bottom: 0; }
 .onboarding { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0 -20px; }
 
 .ob-top { display: flex; justify-content: flex-end; padding: 0 20px; min-height: 44px; align-items: center; }

@@ -53,17 +53,18 @@ fn Shell() -> impl IntoView {
         location.pathname.with(|p| !(p == "/capture" || p == "/welcome" || p.starts_with("/expense/")))
     };
 
-    // Vùng cuộn là <main> (không phải window) nên tự đưa về đầu trang mỗi khi đổi tab.
-    let main_ref = NodeRef::<leptos::html::Main>::new();
+    // Vùng cuộn là .scroll (không phải window) nên tự đưa về đầu trang mỗi khi đổi tab.
+    let scroll_ref = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
         location.pathname.track();
-        if let Some(el) = main_ref.get_untracked() {
+        if let Some(el) = scroll_ref.get_untracked() {
             el.set_scroll_top(0);
         }
     });
 
     view! {
-        <main class="app" node_ref=main_ref>
+        <main class="app">
+            <div class="scroll" node_ref=scroll_ref>
             <Routes fallback=|| view! { <p class="empty">"Không tìm thấy trang này"</p> }>
                 <Route path=path!("/") view=Today />
                 <Route path=path!("/capture") view=Capture />
@@ -73,6 +74,7 @@ fn Shell() -> impl IntoView {
                 <Route path=path!("/budget") view=Budget />
                 <Route path=path!("/welcome") view=Onboarding />
             </Routes>
+            </div>
             <Show when=show_tabs>
                 <TabBar />
             </Show>
