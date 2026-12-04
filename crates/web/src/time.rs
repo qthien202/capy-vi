@@ -61,6 +61,18 @@ pub fn hhmm(ms: i64) -> String {
     format!("{:02}:{:02}", d.get_hours(), d.get_minutes())
 }
 
+/// "2026-12-04T15:02" cho `<input type="datetime-local">` (giờ máy).
+pub fn to_input(ms: i64) -> String {
+    let d = at(ms);
+    format!("{}-{:02}-{:02}T{:02}:{:02}", d.get_full_year(), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes())
+}
+
+/// Ngược lại `to_input`: JS hiểu chuỗi không có múi giờ là giờ máy. Rỗng/sai → `None`.
+pub fn from_input(s: &str) -> Option<i64> {
+    let t = Date::new(&JsValue::from_str(s)).get_time();
+    (!t.is_nan()).then_some(t as i64)
+}
+
 /// "Thứ Sáu, 4 tháng 12"
 pub fn long_date(ms: i64) -> String {
     let d = at(ms);

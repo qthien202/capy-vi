@@ -1,6 +1,7 @@
-//! Chi tiết một khoản chi: ảnh lớn, số tiền, danh mục, thời gian; xóa.
+//! Chi tiết một khoản chi: ảnh lớn, số tiền, danh mục, thời gian; sửa và xóa.
 
-use capy_core::money;
+use capy_core::expense::MAX_AMOUNT;
+use capy_core::{Category, Expense, money};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
@@ -21,8 +22,54 @@ pub fn ExpenseDetail() -> impl IntoView {
         state.expenses.with(|v| v.iter().find(|e| e.id == id && !e.deleted).cloned())
     });
 
+    // Bản nháp khi sửa; chép từ khoản chi lúc bấm "Sửa".
+    let editing = RwSignal::new(false);
+    let amount = RwSignal::new(String::new());
+    let category = RwSignal::new(Category::Food);
+    let note = RwSignal::new(String::new());
+    let when = RwSignal::new(String::new());
+    let saving = RwSignal::new(false);
+
+    let start_edit = move |_| {
+        let Some(e) = expense.get_untracked() else { return };
+        amount.set(money::group(e.amount));
+        category.set(e.category);
+        note.set(e.note);
+        when.set(time::to_input(e.spent_at));
+        editing.set(true);
+    };
+
+    let save_edit = move |_| {
+        let Some(mut e) = expense.get_untracked() else { return };
+        let value = money::parse(&amount.get_untracked());
+        if value == 0 || saving.get_untracked() {
+            return;
+        }
+        e.amount = value;
+        e.category = category.get_untracked();
+        e.note = note.get_untracked().trim().to_string();
+        // Giữ nguyên giây của giờ cũ nếu người dùng không đổi giờ.
+        let w = when.get_untracked();
+        if w != time::to_input(e.spent_at) {
+            e.spent_at = time::from_input(&w).unwrap_or(e.spent_at);
+        }
+        e.updated_at = time::now();
+        saving.set(true);
+        spawn_local(async move {
+            if state.save(e).await.is_ok() {
+                editing.set(false);
+            }
+            saving.set(false);
+        });
+    };
+
     // Quay lại đúng màn trước (Hôm nay / Lịch ảnh); mở thẳng link thì về trang chủ.
     let back = move |ev: leptos::ev::MouseEvent| {
+        if editing.get_untracked() {
+            ev.prevent_default();
+            editing.set(false); // đang sửa thì "quay lại" là hủy sửa
+            return;
+        }
         if window().history().and_then(|h| h.length()).unwrap_or(0) > 1 {
             ev.prevent_default();
             let _ = window().history().map(|h| h.back());
@@ -48,11 +95,19 @@ pub fn ExpenseDetail() -> impl IntoView {
     view! {
         <div class="detail">
             <header class="form-head">
-                <a class="round-btn light press" href="/" aria-label="Quay lại" on:click=back>
-                    <Icon name="back" />
+                <a class="round-btn light press" href="/" aria-label=move || if editing.get() { "Hủy sửa" } else { "Quay lại" } on:click=back>
+                    {move || if editing.get() { view! { <Icon name="close" /> } } else { view! { <Icon name="back" /> } }}
                 </a>
-                <h1>"Chi tiết"</h1>
-                <span class="spacer"></span>
+                <h1>{move || if editing.get() { "Sửa khoản chi" } else { "Chi tiết" }}</h1>
+                {move || if editing.get() || expense.with(Option::is_none) {
+                    view! { <span class="spacer"></span> }.into_any()
+                } else {
+                    view! {
+                        <button class="round-btn light press" type="button" aria-label="Sửa khoản chi" on:click=start_edit>
+                            <Icon name="edit" />
+                        </button>
+                    }.into_any()
+                }}
             </header>
 
             {move || match expense.get() {
@@ -62,41 +117,103 @@ pub fn ExpenseDetail() -> impl IntoView {
                         <p>"Không tìm thấy khoản chi này."</p>
                     </div>
                 }.into_any(),
-                Some(e) => {
-                    let key = e.category.key();
-                    let title = if e.note.is_empty() { e.category.label().to_string() } else { e.note.clone() };
-                    view! {
-                        <figure class="detail-photo toy rise">
-                            {match e.photo_id.clone() {
-                                Some(id) => view! { <PhotoImg id /> }.into_any(),
-                                None => view! {
-                                    <div class="photo" style=format!("--c:var(--{key})")><Icon name=key class="" /></div>
-                                }.into_any(),
-                            }}
-                        </figure>
-                        <div class="detail-head rise" style="--d:60ms">
-                            <p class="num detail-amount">{format!("−{}", money::vnd(e.amount))}</p>
-                            <h2>{title}</h2>
-                        </div>
-                        <dl class="detail-meta toy rise" style="--d:120ms">
-                            <div>
-                                <dt>"Danh mục"</dt>
-                                <dd>
-                                    <span class="bubble sm" style=format!("--c:var(--{key})")><Icon name=key /></span>
-                                    {e.category.label()}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>"Thời gian"</dt>
-                                <dd>{format!("{} · {}", time::long_date(e.spent_at), time::hhmm(e.spent_at))}</dd>
-                            </div>
-                        </dl>
-                        <button class="btn danger press rise" style="--d:180ms" type="button" on:click=remove.clone()>
-                            "Xóa khoản chi"
-                        </button>
-                    }.into_any()
-                }
+                Some(e) if editing.get() => edit_form(e, amount, category, note, when, saving, save_edit).into_any(),
+                Some(e) => view_mode(e, remove.clone()).into_any(),
             }}
         </div>
+    }
+}
+
+fn photo(key: &'static str, photo_id: Option<String>, compact: bool) -> impl IntoView {
+    view! {
+        <figure class="detail-photo toy rise" class:compact=compact>
+            {match photo_id {
+                Some(id) => view! { <PhotoImg id /> }.into_any(),
+                None => view! {
+                    <div class="photo" style=format!("--c:var(--{key})")><Icon name=key class="" /></div>
+                }.into_any(),
+            }}
+        </figure>
+    }
+}
+
+fn view_mode(e: Expense, remove: impl Fn(leptos::ev::MouseEvent) + 'static) -> impl IntoView {
+    let key = e.category.key();
+    let title = if e.note.is_empty() { e.category.label().to_string() } else { e.note.clone() };
+    view! {
+        {photo(e.category.key(), e.photo_id.clone(), false)}
+        <div class="detail-head rise" style="--d:60ms">
+            <p class="num detail-amount">{format!("−{}", money::vnd(e.amount))}</p>
+            <h2>{title}</h2>
+        </div>
+        <dl class="detail-meta toy rise" style="--d:120ms">
+            <div>
+                <dt>"Danh mục"</dt>
+                <dd>
+                    <span class="bubble sm" style=format!("--c:var(--{key})")><Icon name=key /></span>
+                    {e.category.label()}
+                </dd>
+            </div>
+            <div>
+                <dt>"Thời gian"</dt>
+                <dd>{format!("{} · {}", time::long_date(e.spent_at), time::hhmm(e.spent_at))}</dd>
+            </div>
+        </dl>
+        <button class="btn danger press rise" style="--d:180ms" type="button" on:click=remove>
+            "Xóa khoản chi"
+        </button>
+    }
+}
+
+/// Cùng kiểu ô nhập với màn thêm chi tiêu (CSS trong capture.css).
+fn edit_form(
+    e: Expense,
+    amount: RwSignal<String>,
+    category: RwSignal<Category>,
+    note: RwSignal<String>,
+    when: RwSignal<String>,
+    saving: RwSignal<bool>,
+    save: impl Fn(leptos::ev::MouseEvent) + 'static,
+) -> impl IntoView {
+    view! {
+        {photo(e.category.key(), e.photo_id.clone(), true)}
+        <div class="amount toy">
+            <label for="edit-amount">"Số tiền"</label>
+            <div class="amount-row">
+                <input id="edit-amount" class="num" inputmode="numeric" autocomplete="off" placeholder="0" prop:value=amount
+                    on:input=move |ev| {
+                        let v = money::parse(&event_target_value(&ev)).min(MAX_AMOUNT);
+                        amount.set(if v == 0 { String::new() } else { money::group(v) });
+                    } />
+                <span class="num">"đ"</span>
+            </div>
+        </div>
+
+        <fieldset class="cats">
+            <legend>"Danh mục"</legend>
+            {Category::ALL.into_iter().map(|c| view! {
+                <label class="press" style=format!("--c:var(--{})", c.key())>
+                    <input type="radio" name="edit-cat" prop:checked=move || category.get() == c on:change=move |_| category.set(c) />
+                    <Icon name=c.key() />
+                    {c.label()}
+                </label>
+            }).collect_view()}
+        </fieldset>
+
+        <label class="note toy">
+            <span>"Ghi chú"</span>
+            <input type="text" maxlength="500" placeholder="Trà sữa với hội bạn…" prop:value=note
+                on:input=move |ev| note.set(event_target_value(&ev)) />
+        </label>
+
+        <label class="note toy">
+            <span>"Thời gian"</span>
+            <input type="datetime-local" prop:value=when on:input=move |ev| when.set(event_target_value(&ev)) />
+        </label>
+
+        <button class="btn press" type="button" on:click=save
+            disabled=move || saving.get() || money::parse(&amount.get()) == 0>
+            "Lưu thay đổi"
+        </button>
     }
 }
