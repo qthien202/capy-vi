@@ -12,7 +12,9 @@ pub fn PhotoCard(expense: Expense, #[prop(optional)] show_price: bool, #[prop(de
     let label = if expense.note.is_empty() { expense.category.label().to_string() } else { expense.note.clone() };
     let price = show_price.then(|| view! { <span class="price">{money::vnd(expense.amount)}</span> });
 
+    let href = format!("/expense/{}", expense.id);
     view! {
+        <a class="card-link press" href=href>
         <figure class="polaroid wig" style=format!("--t:{tilt}deg;--d:-{}s", index as f32 * 1.3)>
             {match expense.photo_id {
                 Some(id) => view! { <PhotoImg id /> }.into_any(),
@@ -24,12 +26,13 @@ pub fn PhotoCard(expense: Expense, #[prop(optional)] show_price: bool, #[prop(de
             }}
             <figcaption>{label}{price}</figcaption>
         </figure>
+        </a>
     }
 }
 
 /// Ảnh trên máy (IndexedDB) nếu có; ảnh chụp từ máy khác thì tải từ server (cache vĩnh viễn).
 #[component]
-fn PhotoImg(id: String) -> impl IntoView {
+pub fn PhotoImg(id: String) -> impl IntoView {
     let fallback = format!("/api/photos/{id}");
     let src = LocalResource::new(move || {
         let id = id.clone();

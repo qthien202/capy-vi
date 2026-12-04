@@ -42,3 +42,8 @@
 .row .name { font-size: calc(16rem / 17); font-weight: 800; }
 .row .meta { margin-top: 2px; font-size: calc(13rem / 17); font-weight: 600; color: var(--muted); }
 .row .amount { font-size: calc(17rem / 17); font-weight: 800; }
+
+/* Dòng khoản chi là link sang màn chi tiết */
+a.row { color: var(--ink); font-weight: inherit; }
+/* Thẻ ảnh là link: giữ nguyên bố cục của sticker */
+a.card-link { display: block; flex: none; color: var(--ink); font-weight: inherit; }

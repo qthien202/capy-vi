@@ -4,7 +4,7 @@ use leptos_router::hooks::{use_location, use_navigate};
 use leptos_router::path;
 
 use crate::components::TabBar;
-use crate::pages::{Budget, Capture, History, Onboarding, Stats, Today};
+use crate::pages::{Budget, Capture, ExpenseDetail, History, Onboarding, Stats, Today};
 use crate::state::AppState;
 use crate::{prefs, sync, time};
 
@@ -49,18 +49,32 @@ fn Shell() -> impl IntoView {
             navigate("/welcome", Default::default());
         }
     });
-    let show_tabs = move || !matches!(location.pathname.get().as_str(), "/capture" | "/welcome");
+    let show_tabs = move || {
+        location.pathname.with(|p| !(p == "/capture" || p == "/welcome" || p.starts_with("/expense/")))
+    };
+
+    // Vùng cuộn là .scroll (không phải window) nên tự đưa về đầu trang mỗi khi đổi tab.
+    let scroll_ref = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        location.pathname.track();
+        if let Some(el) = scroll_ref.get_untracked() {
+            el.set_scroll_top(0);
+        }
+    });
 
     view! {
         <main class="app">
+            <div class="scroll" node_ref=scroll_ref>
             <Routes fallback=|| view! { <p class="empty">"Không tìm thấy trang này"</p> }>
                 <Route path=path!("/") view=Today />
                 <Route path=path!("/capture") view=Capture />
+                <Route path=path!("/expense/:id") view=ExpenseDetail />
                 <Route path=path!("/history") view=History />
                 <Route path=path!("/stats") view=Stats />
                 <Route path=path!("/budget") view=Budget />
                 <Route path=path!("/welcome") view=Onboarding />
             </Routes>
+            </div>
             <Show when=show_tabs>
                 <TabBar />
             </Show>

@@ -4,6 +4,7 @@ mod components;
 mod db;
 mod pages;
 mod prefs;
+mod splash;
 mod state;
 mod sync;
 mod time;

@@ -1,0 +1,9 @@
+# Cloudflare Pages: phục vụ app tại https://capy-vi.pages.dev (build: trunk build --release → dist/).
+name = "capy-vi"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-11-01"
+
+# /api/* → Worker Rust `capy-vi` (crates/api), xem functions/api/[[path]].js.
+[[services]]
+binding = "API"
+service = "capy-vi"

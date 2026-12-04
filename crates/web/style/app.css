@@ -33,6 +33,12 @@ html { font-size: 17px; }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: #E9E1D0; -webkit-tap-highlight-color: transparent; }
+
+/* Cảm giác app native: không zoom khi chạm 2 lần, không bôi chọn chữ / menu giữ lâu trên giao diện
+   (ô nhập vẫn chọn được), trang không nảy — chỉ vùng nội dung cuộn và nảy, tab bar đứng yên. */
+html { touch-action: manipulation; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
 h1, h2, h3, .num { font-family: "Baloo 2", system-ui, sans-serif; margin: 0; }
 p { margin: 0; }
 a { color: var(--orange-ink); text-decoration: none; font-weight: 800; }
@@ -41,27 +47,27 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .muted { color: var(--muted); }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 
-/* ===== App shell (khung điện thoại trên desktop) ===== */
-.app {
-  position: relative;
-  max-width: 430px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  background: var(--bg);
+/* ===== App shell =====
+   Khung .app đứng yên; chỉ .scroll cuộn (nảy kiểu iOS ngay trong vùng nội dung, không lan ra trang).
+   Tab bar là anh em của .scroll nên không bao giờ bị kéo theo khi cuộn hay nảy. */
+.app { position: relative; max-width: 430px; height: 100dvh; margin: 0 auto; background: var(--bg); overflow: hidden; }
+.scroll {
+  height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scrollbar-width: none;
   padding: calc(env(safe-area-inset-top) + 24px) 20px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  overflow-x: clip; /* clip, không phải hidden: hidden làm hỏng sticky của tab bar */
+  display: flex; flex-direction: column; gap: 24px;
+}
+.scroll::-webkit-scrollbar { display: none; }
+/* Chừa chỗ cho tab bar để nội dung cuối không bị che */
+.app:has(> .tab-bar) .scroll { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
+@media (max-width: 599px) {
+  /* Trang không cuộn/nảy; cùng màu nền app → iOS tô status bar liền khối, chữ vẫn tối. */
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  .app { position: fixed; inset: 0; max-width: none; }
 }
 @media (min-width: 600px) {
   body { padding: 32px 0; }
-  .app {
-    width: 390px; height: 844px; min-height: 0;
-    overflow-y: auto; scrollbar-width: none;
-    border-radius: 52px; padding-top: 56px;
-    box-shadow: 0 0 0 10px var(--ink), 0 30px 60px rgba(27, 35, 64, .25);
-  }
+  .app { width: 390px; height: 844px; border-radius: 52px; box-shadow: 0 0 0 10px var(--ink), 0 30px 60px rgba(27, 35, 64, .25); }
+  .scroll { padding-top: 56px; }
 }
 
 /* ===== Khối đồ chơi ===== */
@@ -141,13 +147,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 }
 
 .tab-bar {
-  position: sticky; bottom: calc(env(safe-area-inset-bottom) + 10px); z-index: 10;
-  margin: auto -8px 10px;
+  position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 10px); z-index: 10;
+  margin: 0 auto; max-width: 406px;
   display: flex; align-items: center; gap: 10px;
 }
 .tab-bar .tabs {
   --idx: 0;
-  position: relative; flex: 1; display: flex; padding: 4px; border-radius: 999px;
+  position: relative; flex: 1; min-width: 0; display: flex; padding: 4px; border-radius: 999px;
 }
 .tab-bar .lens {
   position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4);
@@ -164,7 +170,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes squish2 { 35% { scale: 1.18 .88; } 70% { scale: .96 1.04; } }
 
 .tab-bar .tabs a {
-  position: relative; flex: 1; height: 54px; border-radius: 999px;
+  position: relative; flex: 1; min-width: 0; height: 54px; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   color: var(--ink); font-size: 10px; font-weight: 700; letter-spacing: .1px; /* nhãn tab giữ cỡ cố định như iOS */
   transition: color .3s, transform .3s var(--spring);

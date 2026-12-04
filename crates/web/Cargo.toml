@@ -20,5 +20,5 @@ web-sys = { version = "0.3", features = [
   "HtmlCanvasElement", "HtmlInputElement", "HtmlVideoElement", "ImageBitmap", "MediaDevices",
   "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "Navigator", "Request", "RequestInit",
   "Response", "Storage", "Url", "Window", "Headers", "RequestRedirect", "ScrollToOptions",
-  "ScrollBehavior", "MediaQueryList", "ServiceWorkerContainer", "VisibilityState", "HtmlElement", "Element",
+  "ScrollBehavior", "MediaQueryList", "ServiceWorkerContainer", "VisibilityState", "Performance", "DomTokenList", "HtmlElement", "Element",
 ] }
