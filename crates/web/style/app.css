@@ -68,9 +68,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .app:has(> .tab-bar) .scroll { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
 @media (max-width: 599px) {
   /* Trang không cuộn/nảy; chỉ .scroll cuộn, chạy cả ra sau status bar. */
-  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
-  /* --app-h: chiều cao thật của app trên MH chính (index.html), vì iOS 26 báo thiếu ~chiều cao status bar. */
-  .app { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100%); max-width: none; }
+  html, body { overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  /* --app-h: chiều cao màn hình trên MH chính (index.html). iOS 26 thu viewport lại bằng safe-area trên
+     khi trang ngắn hơn màn hình và cắt cả khung position: fixed → cho chính trang cao bằng màn hình,
+     app nằm trong trang (absolute), không ghim vào viewport. Trình duyệt thường: --app-h không có = 100%. */
+  html, body { height: var(--app-h, 100%); }
+  .app { position: absolute; top: 0; left: 0; right: 0; height: var(--app-h, 100%); max-width: none; }
 }
 @media (min-width: 600px) {
   body { padding: 32px 0; }

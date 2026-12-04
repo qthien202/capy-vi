@@ -54,10 +54,10 @@
   <script src="/vault.js"></script>
   <link data-trunk rel="rust" data-wasm-opt="z">
   <script>
-    // App trên màn hình chính: iOS 26 có lúc báo viewport thiếu đúng chiều cao status bar (~59px) khi
-    // dùng status bar trong suốt → tab bar nổi lên. App rộng bằng màn hình (iPhone) thì luôn chiếm trọn
-    // màn hình → lấy chiều cao theo screen (bàn phím mở cũng không co app). Cửa sổ hẹp hơn (iPad chia
-    // đôi, Stage Manager) thì tin innerHeight.
+    // App trên màn hình chính: iOS 26 thu viewport lại đúng bằng safe-area trên (đo trên iPhone: inner 812,
+    // screen 874, safe top 62) khi trang ngắn hơn màn hình, và cắt mọi thứ dưới mức đó (cả khung
+    // position: fixed). --app-h = chiều cao màn hình; CSS cho chính trang (html/body) cao bằng nó để iOS
+    // trả lại đủ viewport. Cửa sổ hẹp hơn (iPad chia đôi, Stage Manager) thì tin innerHeight.
     (() => {
       const fit = () => {
         const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
@@ -70,6 +70,8 @@
       if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
         fit();
         for (const ev of ['resize', 'orientationchange', 'pageshow', 'load']) addEventListener(ev, fit);
+        // Trang cao hơn viewport (nếu iOS vẫn báo thiếu) thì không cho trang trôi: chỉ .scroll cuộn.
+        addEventListener('scroll', () => { if (scrollY) scrollTo(0, 0); });
       }
       // Safari iOS bỏ qua maximum-scale / touch-action cho pinch-zoom: chặn cử chỉ zoom trực tiếp.
       const stop = (e) => e.preventDefault();
