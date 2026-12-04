@@ -1,5 +1,5 @@
 /// Id do client tạo: UUID dạng chuỗi 36 ký tự hex + gạch nối.
-/// Kiểm tra chặt vì id ảnh được ghép thẳng vào khóa R2.
+/// Kiểm tra chặt vì id ảnh được ghép thẳng vào khóa lưu ảnh.
 pub fn is_valid(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| match i {

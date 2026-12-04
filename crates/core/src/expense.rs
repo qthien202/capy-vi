@@ -18,7 +18,7 @@ pub struct Expense {
     #[serde(default)]
     pub note: String,
     pub spent_at: i64,
-    /// Id ảnh trong R2 / IndexedDB, nếu có chụp.
+    /// Id ảnh trên server (KV) / IndexedDB, nếu có chụp.
     #[serde(default)]
     pub photo_id: Option<String>,
     /// Lần sửa cuối ở client — dùng cho last-write-wins.
