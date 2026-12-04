@@ -36,9 +36,10 @@ body { margin: 0; background: #E9E1D0; -webkit-tap-highlight-color: transparent;
 
 /* Cảm giác app native: không zoom khi chạm 2 lần, không bôi chọn chữ / menu giữ lâu trên giao diện
    (ô nhập vẫn chọn được), trang không nảy — chỉ vùng nội dung cuộn và nảy, tab bar đứng yên. */
-/* Không zoom khi chạm hai lần. touch-action chỉ tính từ phần tử được chạm lên tới vùng cuộn gần nhất
-   (.scroll), nên đặt cho mọi phần tử chứ không chỉ html. Vẫn cuộn và pinch-zoom được. */
-*, html { touch-action: manipulation; }
+/* Không zoom (chạm hai lần lẫn hai ngón) như app native: chỉ cho cuộn. touch-action chỉ tính từ phần tử
+   được chạm lên tới vùng cuộn gần nhất (.scroll), nên đặt cho mọi phần tử. iOS còn chặn thêm bằng JS
+   (gesturestart) trong index.html. */
+*, html { touch-action: pan-x pan-y; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 h1, h2, h3, .num { font-family: "Baloo 2", system-ui, sans-serif; margin: 0; }
@@ -68,7 +69,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (max-width: 599px) {
   /* Trang không cuộn/nảy; chỉ .scroll cuộn, chạy cả ra sau status bar. */
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
-  .app { position: fixed; inset: 0; max-width: none; }
+  /* --app-h: chiều cao thật của app trên MH chính (index.html), vì iOS 26 báo thiếu ~chiều cao status bar. */
+  .app { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100%); max-width: none; }
 }
 @media (min-width: 600px) {
   body { padding: 32px 0; }
