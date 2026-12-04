@@ -1,6 +1,6 @@
 use capy_core::id;
 use capy_core::sync::MAX_PHOTO_BYTES;
-use worker::{Headers, Request, Response, Result, RouteContext};
+use worker::{Cache, Headers, Request, Response, Result, RouteContext};
 
 use crate::auth;
 
@@ -27,6 +27,7 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
     let db = ctx.d1("DB")?;
     if !auth::take_quota(&db, &format!("photo:{user}"), auth::var_u32(&ctx, "PHOTOS_PER_DAY", 30), 1).await?
         || !auth::take_lifetime(&db, &format!("photos:{user}"), auth::var_u32(&ctx, "PHOTOS_TOTAL", 1000), 1).await?
+        || !auth::take_quota(&db, "photo:*", auth::var_u32(&ctx, "PHOTOS_ALL_PER_DAY", 900), 1).await?
     {
         return Response::error("Đã tải đủ ảnh cho phép, ảnh còn lại vẫn ở trên máy", 403);
     }
@@ -37,18 +38,33 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
     Ok(Response::empty()?.with_status(204))
 }
 
+/// Ảnh không bao giờ đổi (id mới cho mỗi ảnh) → giữ trong cache của Cloudflare: tải lại cùng ảnh
+/// không tốn lượt đọc KV (free 100.000/ngày cho mọi người). Kiểm đăng nhập trước, khóa cache gồm cả
+/// id tài khoản nên không ai lấy được ảnh của người khác.
 pub async fn get(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     let key = match auth::user_limited(&req, &ctx, "READ_LIMIT").await.and_then(|u| key(&u, &ctx)) {
         Ok(k) => k,
         Err(resp) => return resp,
     };
-    let Some(bytes) = ctx.kv("PHOTOS")?.get(&key).bytes().await? else {
-        return Response::error("Không tìm thấy ảnh", 404);
+    let cache = Cache::default();
+    let cache_key = format!("https://photos.capy-vi.internal/{key}");
+    let (bytes, hit) = match cache.get(&cache_key, false).await? {
+        Some(mut cached) => (cached.bytes().await?, true),
+        None => {
+            let Some(bytes) = ctx.kv("PHOTOS")?.get(&key).bytes().await? else {
+                return Response::error("Không tìm thấy ảnh", 404);
+            };
+            let headers = Headers::new();
+            headers.set("Cache-Control", "public, max-age=31536000, immutable")?;
+            let _ = cache.put(&cache_key, Response::from_bytes(bytes.clone())?.with_headers(headers)).await;
+            (bytes, false)
+        }
     };
 
     let headers = Headers::new();
     headers.set("Content-Type", "application/octet-stream")?;
-    // Ảnh không bao giờ đổi nội dung (id mới cho mỗi ảnh) → cache vĩnh viễn trên máy.
+    headers.set("X-Capy-Cache", if hit { "hit" } else { "miss" })?;
+    // Trên máy cũng cache vĩnh viễn, riêng tư (không qua proxy dùng chung).
     headers.set("Cache-Control", "private, max-age=31536000, immutable")?;
     Ok(Response::from_bytes(bytes)?.with_headers(headers))
 }

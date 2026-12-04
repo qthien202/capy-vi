@@ -4,6 +4,9 @@
 
 use std::cell::{Cell, RefCell};
 
+use std::time::Duration;
+
+use leptos::prelude::set_timeout;
 use capy_core::sync::{MAX_CHANGES, PAGE_SIZE, SyncRequest, SyncResponse};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -17,6 +20,8 @@ use crate::{db, prefs, time, vault};
 thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     static AGAIN: Cell<bool> = const { Cell::new(false) };
+    /// Đã hẹn một lượt đồng bộ lại sau 429.
+    static RETRY: Cell<bool> = const { Cell::new(false) };
     /// Challenge đăng nhập lấy sẵn (giá trị, lúc lấy).
     static CHALLENGE: RefCell<Option<(String, i64)>> = const { RefCell::new(None) };
     /// Tài khoản đang đăng nhập nhưng máy chưa có khóa (Locked): "Mở khóa" phải ra đúng tài khoản này.
@@ -58,8 +63,21 @@ pub fn trigger(state: AppState) {
                 Err(Error::SignedOut) => SyncStatus::SignedOut,
                 Err(Error::Locked) => SyncStatus::Locked,
                 // Hạn mức chung (đăng ký mở): dữ liệu vẫn trên máy, gửi tiếp ở lần sau.
-                Err(Error::Server(403)) => SyncStatus::Failed("Hôm nay đã gửi đủ thay đổi — phần còn lại vẫn trên máy, gửi vào ngày mai".into()),
-                Err(Error::Server(429)) => SyncStatus::Failed("Thao tác quá nhanh, thử lại sau một phút".into()),
+                // Hạn mức ngày reset lúc 0 giờ UTC = 7 giờ sáng ở VN.
+                Err(Error::Server(403)) => SyncStatus::Failed("Đã đồng bộ hết hạn mức hôm nay — dữ liệu vẫn trên máy, tiếp tục sau 7 giờ sáng".into()),
+                // Gọi quá dồn dập (vd. chụp liền mấy khoản): không phải lỗi, tự thử lại sau một phút.
+                Err(Error::Server(429)) => {
+                    if !RETRY.with(|r| r.replace(true)) {
+                        set_timeout(
+                            move || {
+                                RETRY.with(|r| r.set(false));
+                                trigger(state);
+                            },
+                            Duration::from_secs(60),
+                        );
+                    }
+                    SyncStatus::Waiting
+                }
                 Err(Error::Server(code)) => SyncStatus::Failed(format!("Máy chủ báo lỗi {code}")),
                 Err(Error::Local(e)) => SyncStatus::Failed(e),
             };
@@ -145,8 +163,9 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
                 return Err(failed("Passkey này thuộc tài khoản khác — hãy chọn passkey của tài khoản đang dùng"));
             }
         }
-        // Đăng ký: 403 = đủ số tài khoản / đủ người mới hôm nay.
-        Err(Error::Server(403)) => return Err(failed("Capy Ví tạm chưa nhận thêm người mới, thử lại ngày mai")),
+        // 403: đăng ký = đủ số tài khoản / đủ người mới hôm nay; đăng nhập = quá số lần trong ngày.
+        Err(Error::Server(403)) if new_account => return Err(failed("Capy Ví tạm chưa nhận thêm người mới, thử lại sau 7 giờ sáng")),
+        Err(Error::Server(403)) => return Err(failed("Hôm nay đã đăng nhập quá nhiều lần, thử lại sau 7 giờ sáng")),
         Err(Error::SignedOut) => return Err(failed("Passkey này chưa gắn với tài khoản nào — hãy tạo tài khoản")),
         Err(Error::Server(400 | 409)) => return Err(failed("Passkey không hợp lệ, hãy thử lại")),
         Err(e) => return Err(status(e)),

@@ -13,6 +13,8 @@ use serde::Deserialize;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CryptoKey, SubtleCrypto};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use worker::{D1Database, Date, Request, Response, Result, RouteContext, console_warn};
@@ -75,15 +77,29 @@ fn client_ip(req: &Request) -> String {
     }
 }
 
-/// Ngày theo giờ Việt Nam (UTC+7): hạn mức "hôm nay" đổi lúc 0 giờ ở VN.
+/// Ngày UTC: cùng mốc reset với hạn mức free của Cloudflare (0 giờ UTC = 7 giờ sáng VN).
 fn today() -> f64 {
-    ((now() + 7 * 3_600_000) / 86_400_000) as f64
+    (now() / 86_400_000) as f64
 }
 
 /// Hạn mức trong ngày: cộng `weight` vào bộ đếm `key`, một lần ghi D1.
 /// `false` (không ghi gì) khi cộng vào sẽ vượt `max`.
 pub async fn take_quota(db: &D1Database, key: &str, max: u32, weight: u32) -> Result<bool> {
     take(db, key, today(), max, weight).await
+}
+
+/// Lượt đã dùng hôm nay của `key` (một lượt đọc D1, không ghi).
+pub async fn quota_used(db: &D1Database, key: &str) -> Result<u32> {
+    #[derive(Deserialize)]
+    struct Row {
+        n: f64,
+    }
+    let row: Option<Row> = db
+        .prepare("SELECT n FROM quotas WHERE key = ?1 AND day = ?2")
+        .bind(&[key.into(), today().into()])?
+        .first(None)
+        .await?;
+    Ok(row.map_or(0, |r| r.n as u32))
 }
 
 /// Hạn mức trọn đời tài khoản (`day` = 0, không bị dọn).
@@ -107,18 +123,41 @@ pub fn var_u32(ctx: &RouteContext<()>, name: &str, default: u32) -> u32 {
     ctx.var(name).ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(default)
 }
 
+thread_local! {
+    /// Phiên đã kiểm gần đây (hash token → tài khoản, lúc kiểm), theo isolate: gọi API liên tục
+    /// không tốn một lượt đọc D1 mỗi request. Đăng xuất ở isolate khác có hiệu lực sau tối đa 5 phút.
+    static SESSIONS: RefCell<HashMap<String, (String, i64)>> = RefCell::new(HashMap::new());
+}
+const SESSION_MEMO_MS: i64 = 5 * 60 * 1000;
+
 async fn session_user(req: &Request, db: &D1Database) -> Result<Option<String>> {
     let Some(token) = cookie(req) else { return Ok(None) };
+    let hash = hash_token(&token).await?;
+    let t = now();
+    if let Some(u) = SESSIONS.with(|s| s.borrow().get(&hash).filter(|(_, at)| t - at < SESSION_MEMO_MS).map(|(u, _)| u.clone())) {
+        return Ok(Some(u));
+    }
     #[derive(Deserialize)]
     struct Row {
         user_id: String,
     }
     let row: Option<Row> = db
         .prepare("SELECT user_id FROM sessions WHERE token_hash = ?1 AND expires > ?2")
-        .bind(&[hash_token(&token).await?.into(), (now() as f64).into()])?
+        .bind(&[hash.as_str().into(), (t as f64).into()])?
         .first(None)
         .await?;
-    Ok(row.map(|r| r.user_id))
+    let user = row.map(|r| r.user_id);
+    SESSIONS.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.len() > 1000 {
+            s.clear(); // ponytail: xóa sạch thay vì LRU; chỉ là bộ nhớ đệm
+        }
+        match &user {
+            Some(u) => s.insert(hash, (u.clone(), t)),
+            None => s.remove(&hash),
+        }
+    });
+    Ok(user)
 }
 
 fn cookie(req: &Request) -> Option<String> {
@@ -201,21 +240,21 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
         return Response::error("Passkey này đã được đăng ký", 409);
     }
 
-    if !consume(&db, &challenge, expires).await? {
-        return Response::error("Passkey không hợp lệ hoặc đã hết hạn, hãy thử lại", 400);
-    }
     // Tài khoản mới mỗi ngày: theo nhóm IP (khóa là HMAC của IP, không đảo ngược được) và toàn app.
-    // 403 = hết hạn mức (khác 429 = gọi quá nhanh).
+    // Kiểm trước mọi lần ghi khác: hết lượt thì không ghi gì. 403 = hết hạn mức (429 = gọi quá nhanh).
     let ip = b64url_encode(&hmac(&ctx, client_ip(&req).as_bytes()).await?);
     if !take_quota(&db, &format!("signup:{ip}"), var_u32(&ctx, "SIGNUPS_PER_IP", 10), 1).await?
         || !take_quota(&db, "signup:*", var_u32(&ctx, "SIGNUPS_PER_DAY", 20), 1).await?
     {
         return Response::error("Hôm nay Capy Ví đã nhận đủ người mới, thử lại ngày mai", 403);
     }
+    if !consume(&db, &challenge, expires).await? {
+        return Response::error("Passkey không hợp lệ hoặc đã hết hạn, hãy thử lại", 400);
+    }
 
     // Luôn là tài khoản mới, có trần tổng số tài khoản (chốt an toàn cho gói free).
     // Đầy thì cả lệnh không ghi gì (credential chỉ được thêm khi user vừa được tạo).
-    let max = var_u32(&ctx, "MAX_USERS", 150) as f64;
+    let max = var_u32(&ctx, "MAX_USERS", 120) as f64;
     let user = random_uuid()?;
     let t = now() as f64;
     let results = db
@@ -304,6 +343,10 @@ pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> 
     if (stored != 0 || auth.sign_count != 0) && auth.sign_count <= stored {
         return deny();
     }
+    // Mỗi lần đăng nhập ghi ~7 dòng D1: giới hạn theo ngày (hết lượt thì không ghi gì).
+    if !take_quota(&db, &format!("login:{}", cred.user_id), var_u32(&ctx, "LOGINS_PER_DAY", 10), 1).await? {
+        return Response::error("Hôm nay đã đăng nhập quá nhiều lần, thử lại ngày mai", 403);
+    }
     // Chữ ký đúng rồi mới tốn một lượt ghi để chặn dùng lại.
     if !consume(&db, &challenge, expires).await? {
         return Response::error("Passkey không hợp lệ hoặc đã hết hạn, hãy thử lại", 400);
@@ -317,6 +360,8 @@ pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> 
 
 pub async fn logout(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     if let Some(token) = cookie(&req) {
+        let hash = hash_token(&token).await?;
+        SESSIONS.with(|s| s.borrow_mut().remove(&hash));
         ctx.d1("DB")?
             .prepare("DELETE FROM sessions WHERE token_hash = ?1")
             .bind(&[hash_token(&token).await?.into()])?
