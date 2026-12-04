@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Category;
+use crate::{Category, id};
+
+/// Số tiền tối đa một khoản chi (1.000 tỷ) — app và server dùng chung một giới hạn.
+pub const MAX_AMOUNT: i64 = 1_000_000_000_000;
+/// Ghi chú dài tối đa (ký tự).
+pub const MAX_NOTE: usize = 500;
 
 /// Một khoản chi. Thời gian là Unix milliseconds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,6 +32,14 @@ impl Expense {
     /// Bản ghi nào thắng khi hai máy cùng sửa: mới hơn thắng, hòa thì giữ bản cũ.
     pub fn newer_than(&self, other: &Expense) -> bool {
         self.updated_at > other.updated_at
+    }
+
+    /// Server chỉ nhận bản ghi hợp lệ; app kiểm tra trước khi lưu để không kẹt hàng chờ.
+    pub fn is_valid(&self) -> bool {
+        id::is_valid(&self.id)
+            && self.photo_id.as_deref().is_none_or(id::is_valid)
+            && (0..=MAX_AMOUNT).contains(&self.amount)
+            && self.note.chars().count() <= MAX_NOTE
     }
 }
 
@@ -55,6 +68,16 @@ mod tests {
     #[test]
     fn total_skips_deleted() {
         assert_eq!(total(&[e(25_000, 1, false), e(41_000, 1, true), e(29_000, 1, false)]), 54_000);
+    }
+
+    #[test]
+    fn validity() {
+        let ok = Expense { id: "0b7e3c1a-2f4d-4c6e-9a8b-1c2d3e4f5a6b".into(), ..e(MAX_AMOUNT, 1, false) };
+        assert!(ok.is_valid());
+        assert!(!Expense { amount: MAX_AMOUNT + 1, ..ok.clone() }.is_valid());
+        assert!(!Expense { amount: -1, ..ok.clone() }.is_valid());
+        assert!(!Expense { note: "a".repeat(MAX_NOTE + 1), ..ok.clone() }.is_valid());
+        assert!(!e(1, 1, false).is_valid()); // id không phải UUID
     }
 
     #[test]
