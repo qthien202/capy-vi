@@ -46,13 +46,21 @@ pub fn Login() -> impl IntoView {
     });
     // Không phải tài khoản của mình / muốn tạo tài khoản mới: thoát hẳn phiên đang giữ (xóa dữ liệu
     // của nó trên máy), app mở lại ở màn hình đăng nhập trống.
+    let unsynced = RwSignal::new(0usize);
+    spawn_local(async move { unsynced.set(sync::unsynced().await) });
     let leave = move |_| {
         let who = match prefs::username() {
             n if n.is_empty() => "tài khoản đang đăng nhập".to_string(),
             n => format!("tài khoản {n}"),
         };
         let ok = window()
-            .confirm_with_message(&format!("Thoát {who} trên máy này?\nDữ liệu của tài khoản đó trên máy sẽ được xóa (dữ liệu đã đồng bộ vẫn còn, đăng nhập lại để tải về)."))
+            .confirm_with_message(&format!(
+                "Thoát {who} trên máy này?\nDữ liệu của tài khoản đó trên máy sẽ được xóa (dữ liệu đã đồng bộ vẫn còn, đăng nhập lại để tải về).{}",
+                match unsynced.get_untracked() {
+                    0 => String::new(),
+                    n => format!("\n\nCòn {n} mục chưa đồng bộ sẽ bị mất."),
+                }
+            ))
             .unwrap_or(false);
         if ok {
             state.sync.set(SyncStatus::Syncing);
