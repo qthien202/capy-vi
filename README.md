@@ -41,8 +41,14 @@ npx wrangler d1 migrations apply capy-vi --remote
 (cd ../web && trunk build --release) && npx wrangler deploy
 ```
 
-Sau đó vào **Cloudflare dashboard → Workers → capy-vi → Settings → Domains & Routes** và bật
-**Cloudflare Access** cho domain của Worker, rồi thêm email của bạn vào policy.
-Nếu chưa bật Access thì API trả 401, nên không ai đọc được dữ liệu.
+Bật đăng nhập: **Zero Trust → Access → Applications → Add (Self-hosted)** cho domain của Worker
+(`capy-vi.<subdomain>.workers.dev` hoặc domain riêng), policy chỉ cho email của bạn. Rồi điền vào
+`crates/api/wrangler.toml` và deploy lại:
+
+- `ACCESS_TEAM_DOMAIN` = `<team>.cloudflareaccess.com`
+- `ACCESS_AUD` = *Application Audience (AUD) Tag* của app vừa tạo
+
+Worker tự kiểm chữ ký JWT `Cf-Access-Jwt-Assertion` (không tin header email), nên request không qua
+Access — kể cả trong lúc chưa cấu hình xong — đều bị trả 401. Không đặt `DEV_USER` trên production.
 
 Trên iPhone: mở link bằng Safari → Chia sẻ → **Thêm vào MH chính**.
