@@ -6,7 +6,7 @@ A photo-first expense tracker for iPhone. It is a PWA written in Rust and runs o
 
 - **Offline-first**: expenses are written to IndexedDB on the device first and sync automatically when online.
 - **Cloudflare**: one Worker serves both the app and the API. Records live in D1; photos live in Workers KV, compressed to about 200 KB on the device before upload. Both fit the free plan, no payment card needed.
-- **Sign-in** is handled by Cloudflare Access (one-time code by email), so the app has no auth code of its own.
+- **Sign-in** is handled by Cloudflare Access (one-time code by email), so the app has no login code of its own.
 
 ## Layout
 
@@ -55,6 +55,6 @@ configured. Never set `DEV_USER` in production.
 On iPhone: open the link in Safari → Share → **Add to Home Screen**, then open the app from the Home
 Screen and sign in once inside it. Home Screen apps keep their own cookies, separate from Safari.
 Set the Access **Session Duration** long (for example one month) to sign in less often. When the
-session expires, the Budget tab shows a **Đăng nhập** (Sign in) button. If iOS has fully closed the
+session expires, the **Ngân sách** (Budget) tab shows a **Đăng nhập** (Sign in) button. If iOS has fully closed the
 app and you reopen it while online, the sign-in page appears at launch; offline, the app still opens
 and records expenses, and syncs once you sign in again.
