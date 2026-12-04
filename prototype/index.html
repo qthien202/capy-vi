@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#FBF6EC">
+  <title>Hôm nay · Capy Ví</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/home.css">
+  <script src="js/tab-bar.js" defer></script>
+</head>
+<body>
+<main class="app">
+
+  <header class="home-head rise">
+    <div>
+      <p class="muted date">Thứ Sáu, 4 tháng 12</p>
+      <h1>Chào bạn ơi!</h1>
+    </div>
+    <span class="pill">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2.5c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4 2.4-5.2.2 1.6.9 2.6 1.9 3C10.5 8.6 11 5.4 12 2.5z" fill="#FF9F43"/><path d="M12 12c.6 1.6 2.6 2.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.5 1.2-2.6 2.6-4.6z" fill="#FFD66B"/></svg>
+      Chuỗi 7 ngày
+    </span>
+  </header>
+
+  <section class="summary rise" style="--d:80ms" aria-label="Tổng chi hôm nay">
+    <div class="summary-text">
+      <p class="label">Hôm nay đã tiêu</p>
+      <p class="num total">185.000đ</p>
+      <div class="bar" role="progressbar" aria-label="Đã dùng ngân sách ngày" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100">
+        <span style="width:62%"></span>
+      </div>
+      <p class="label">Còn 115.000đ / 300.000đ</p>
+    </div>
+    <div class="mascot-stage" aria-hidden="true">
+      <svg class="coin" viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="10" fill="#FFD84D" stroke="#1B2340" stroke-width="2"/><path d="M12 8v8" stroke="#1B2340" stroke-width="2" stroke-linecap="round"/></svg>
+      <img class="bob" src="img/capy.svg" alt="" width="104" height="99">
+    </div>
+  </section>
+
+  <section class="rise" style="--d:160ms" aria-labelledby="moments">
+    <div class="section-head">
+      <h2 id="moments">Khoảnh khắc hôm nay</h2>
+      <a href="history.html">Xem lịch ảnh</a>
+    </div>
+    <div class="moments">
+      <a class="add-shot press" href="capture.html">
+        <span class="bubble"><svg class="i" aria-hidden="true"><use href="img/icons.svg#plus"/></svg></span>
+        Chụp thêm
+      </a>
+      <figure class="polaroid wig" style="--t:-4deg;--d:0s">
+        <div class="photo" style="--c:var(--food);--i:var(--food-ink)"><svg aria-hidden="true"><use href="img/icons.svg#food"/></svg></div>
+        <figcaption>Bánh mì</figcaption>
+      </figure>
+      <figure class="polaroid wig" style="--t:3deg;--d:-1.3s">
+        <div class="photo" style="--c:var(--drink);--i:var(--drink-ink)"><svg aria-hidden="true"><use href="img/icons.svg#drink"/></svg></div>
+        <figcaption>Cà phê</figcaption>
+      </figure>
+      <figure class="polaroid wig" style="--t:-2deg;--d:-2.6s">
+        <div class="photo" style="--c:var(--boba);--i:var(--boba-ink)"><svg aria-hidden="true"><use href="img/icons.svg#boba"/></svg></div>
+        <figcaption>Trà sữa</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="list" aria-labelledby="spends">
+    <h2 id="spends" class="rise" style="--d:220ms">Các khoản chi</h2>
+    <ul>
+      <li class="row toy rise press" style="--d:260ms">
+        <span class="bubble" style="--c:var(--food);--i:var(--food-ink)"><svg class="i" aria-hidden="true"><use href="img/icons.svg#food"/></svg></span>
+        <div><p class="name">Bánh mì ốp la</p><p class="meta">07:30 · Ăn uống · có ảnh</p></div>
+        <p class="num amount">−25.000đ</p>
+      </li>
+      <li class="row toy rise press" style="--d:330ms">
+        <span class="bubble" style="--c:var(--ride);--i:var(--ride-ink)"><svg class="i" aria-hidden="true"><use href="img/icons.svg#ride"/></svg></span>
+        <div><p class="name">Grab đi làm</p><p class="meta">08:05 · Di chuyển</p></div>
+        <p class="num amount">−41.000đ</p>
+      </li>
+      <li class="row toy rise press" style="--d:400ms">
+        <span class="bubble" style="--c:var(--drink);--i:var(--drink-ink)"><svg class="i" aria-hidden="true"><use href="img/icons.svg#drink"/></svg></span>
+        <div><p class="name">Cà phê sữa đá</p><p class="meta">09:15 · Đồ uống · có ảnh</p></div>
+        <p class="num amount">−29.000đ</p>
+      </li>
+      <li class="row toy rise press" style="--d:470ms">
+        <span class="bubble" style="--c:var(--boba);--i:var(--boba-ink)"><svg class="i" aria-hidden="true"><use href="img/icons.svg#boba"/></svg></span>
+        <div><p class="name">Trà sữa trân châu</p><p class="meta">15:40 · Đồ uống · có ảnh</p></div>
+        <p class="num amount">−45.000đ</p>
+      </li>
+      <li class="row toy rise press" style="--d:540ms">
+        <span class="bubble" style="--c:var(--shop);--i:var(--shop-ink)"><svg class="i" aria-hidden="true"><use href="img/icons.svg#shop"/></svg></span>
+        <div><p class="name">Kẹp tóc hình mèo</p><p class="meta">17:10 · Mua sắm</p></div>
+        <p class="num amount">−45.000đ</p>
+      </li>
+    </ul>
+  </section>
+
+  <tab-bar active="home"></tab-bar>
+</main>
+</body>
+</html>

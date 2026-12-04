@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#FBF6EC">
+  <title>Lịch ảnh · Capy Ví</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/history.css">
+  <script src="js/tab-bar.js" defer></script>
+  <script src="js/history.js" defer></script>
+</head>
+<body>
+<main class="app">
+
+  <header class="rise">
+    <h1 class="page-title">Lịch ảnh</h1>
+    <p class="muted sub">Mỗi ngày một tấm, nhìn lại là nhớ liền</p>
+  </header>
+
+  <section class="calendar toy rise" style="--d:80ms" aria-labelledby="month">
+    <div class="month-head">
+      <button class="nav-btn press" type="button" aria-label="Tháng trước"><svg class="i" aria-hidden="true"><use href="img/icons.svg#back"/></svg></button>
+      <h2 id="month">Tháng 11, 2026</h2>
+      <button class="nav-btn press" type="button" aria-label="Tháng sau"><svg class="i" aria-hidden="true"><use href="img/icons.svg#next"/></svg></button>
+    </div>
+    <div class="weekdays" aria-hidden="true"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>
+    <div class="days" id="days"></div>
+  </section>
+
+  <div class="stats-row rise" style="--d:140ms">
+    <span class="pill"><b id="photo-days">0</b>&nbsp;ngày có ảnh</span>
+    <span class="pill"><b id="photo-count">0</b>&nbsp;khoảnh khắc</span>
+  </div>
+
+  <section class="day-panel rise" style="--d:200ms" aria-live="polite">
+    <div class="section-head">
+      <h2 id="day-title">Thứ Bảy, 28/11</h2>
+      <p class="num day-total" id="day-total">0đ</p>
+    </div>
+    <div class="day-photos" id="day-photos"></div>
+  </section>
+
+  <tab-bar active="history"></tab-bar>
+</main>
+</body>
+</html>
