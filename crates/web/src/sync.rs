@@ -160,8 +160,10 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool, name: &str) -> R
         (vault::sign_in(challenge, name).await.map_err(|_| None)?, "/api/auth/login")
     };
     let res = call("POST", path, Some(payload.into()), true).await;
-    if new_account && res.is_err() {
-        vault::forget().await; // passkey vừa tạo không gắn được với tài khoản nào: báo máy xóa đi
+    // Server từ chối hẳn (tên trùng, hết lượt, dữ liệu sai): passkey vừa tạo không gắn với tài khoản nào,
+    // báo máy xóa đi. Mất mạng / 5xx / 429 thì không: có thể server đã tạo tài khoản rồi.
+    if new_account && matches!(res, Err(Error::Server(400 | 403 | 409 | 422))) {
+        vault::forget().await;
     }
     match res {
         Ok(res) => {
