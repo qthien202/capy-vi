@@ -24,3 +24,8 @@
 .login-actions .btn:disabled { opacity: .6; }
 
 @media (prefers-reduced-motion: reduce) { .login-art { animation: none; } }
+
+/* Ô tên là type="search" (tránh iOS tự bật passkey): bỏ dáng ô tìm kiếm và nút xóa của trình duyệt. */
+.field input[type="search"] { -webkit-appearance: none; appearance: none; }
+.field input[type="search"]::-webkit-search-cancel-button,
+.field input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; display: none; }

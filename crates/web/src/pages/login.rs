@@ -44,6 +44,9 @@ pub fn Login() -> impl IntoView {
     // Gõ tên trước rồi mới Face ID (cả đăng nhập lẫn tạo tài khoản). Mở khóa thì không cần tên.
     // Đăng nhập xong là vào app ngay, không chờ kết quả lượt đồng bộ sau đó.
     let go = move |new_account: bool, home: Box<dyn FnOnce()>| {
+        if busy() {
+            return; // phím Go không bị khóa như nút: không chạy lượt thứ hai khi đang xác thực
+        }
         if locked() {
             return sync::authenticate(state, false, String::new(), home);
         }
@@ -59,9 +62,10 @@ pub fn Login() -> impl IntoView {
     };
     let sign_in = {
         let home = home.clone();
-        move |_| go(false, Box::new(home.clone()))
+        move |_: ()| go(false, Box::new(home.clone()))
     };
     let sign_up = move |_| go(true, Box::new(home.clone()));
+    let enter = sign_in.clone();
 
     view! {
         <section class="login">
@@ -74,9 +78,15 @@ pub fn Login() -> impl IntoView {
             <Show when=move || !locked()>
                 <label class="field toy rise" style="--d:140ms">
                     <span>"Tên đăng nhập"</span>
-                    // autocomplete="off": tên là "username" thì iOS tự bật bảng passkey ngay khi chạm vào ô,
-                    // chưa kịp gõ. Passkey chỉ được gọi khi bấm nút.
-                    <input type="text" name="capy-name" autocomplete="off" autocapitalize="none" enterkeyhint="go"
+                    // type="search": Safari iOS bỏ qua autocomplete="off" với ô trông như ô đăng nhập và vẫn bật
+                    // bảng passkey khi chạm vào; ô tìm kiếm thì không bao giờ được tự điền tài khoản.
+                    // Passkey chỉ được gọi khi bấm nút (hoặc phím Go).
+                    <input type="search" name="capy-q" autocomplete="off" autocapitalize="none" enterkeyhint="go"
+                        aria-label="Tên đăng nhập"
+                        on:keydown={
+                            let enter = enter.clone();
+                            move |ev: leptos::ev::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() { ev.prevent_default(); enter(()) }
+                        }
                         spellcheck="false" maxlength="24" placeholder="vd. thien.capy"
                         prop:value=name on:input=move |ev| name.set(event_target_value(&ev)) />
                 </label>
@@ -85,7 +95,10 @@ pub fn Login() -> impl IntoView {
             <p class="login-msg" role="status" aria-live="polite">{message}</p>
 
             <div class="login-actions rise" style="--d:180ms">
-                <button class="btn press" type="button" prop:disabled=busy on:click=sign_in>
+                <button class="btn press" type="button" prop:disabled=busy on:click={
+                    let sign_in = sign_in.clone();
+                    move |_| sign_in(())
+                }>
                     {move || format!("{} bằng {}", if locked() { "Mở khóa" } else { "Đăng nhập" }, biometric())}
                 </button>
                 <Show when=move || !locked()>
