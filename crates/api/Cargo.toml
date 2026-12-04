@@ -1,0 +1,14 @@
+[package]
+name = "capy-api"
+description = "Cloudflare Worker: API đồng bộ (D1) + ảnh (R2), đồng thời phục vụ file tĩnh của app"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+capy-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+worker = { version = "0.9", features = ["d1"] }
