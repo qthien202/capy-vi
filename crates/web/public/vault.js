@@ -76,7 +76,7 @@
 
     // Server đã lưu đúng slot này: giờ mới giữ khóa tương ứng trên máy và bỏ passkey đang chờ.
     commit: async (slot) => {
-      if (staged?.slot !== slot) throw new Error('Khóa đã đổi, hãy mở khóa lại');
+      if (staged?.slot !== slot) throw new Error('Khóa đã đổi, hãy đăng nhập lại');
       await keep(staged.key);
       staged = null;
     },
@@ -115,6 +115,23 @@
         },
       });
       last = { id: b64u(cred.rawId), prf: prfOf(cred) ?? null, via: 'create' };
+      // iPhone thường chưa trả khóa PRF lúc tạo passkey: xin ngay một lần Face ID nữa với đúng passkey vừa
+      // tạo, ngay trong bước đăng ký (người dùng không phải "mở khóa" riêng). Máy không cho (vd. hết cử chỉ
+      // bấm) thì thôi: app nhắc bấm Đăng nhập để hoàn tất.
+      if (!last.prf) {
+        try {
+          const a = await navigator.credentials.get({
+            publicKey: {
+              challenge: rand(32), // chỉ để lấy PRF, không gửi server
+              rpId: location.hostname,
+              allowCredentials: [{ type: 'public-key', id: cred.rawId }],
+              userVerification: 'required',
+              extensions: { prf: { eval: { first: SALT } } },
+            },
+          });
+          last.prf = prfOf(a) ?? null;
+        } catch {}
+      }
       return JSON.stringify({
         name,
         id: last.id,
