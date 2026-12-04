@@ -105,6 +105,9 @@ async fn push_photos() -> Result<(), Error> {
             Ok(_) => db::photo_outbox_done(&id).await?,
             // Ảnh hỏng/không hợp lệ: thử lại cũng vô ích, bỏ khỏi hàng chờ (ảnh vẫn còn trên máy).
             Err(Error::Server(413 | 415 | 400)) => db::photo_outbox_done(&id).await?,
+            // Lỗi phía server (vd. KV hết dung lượng / quota ghi trong ngày): giữ ảnh trong hàng chờ,
+            // thử lại lượt sau; không để ảnh chặn đồng bộ số liệu.
+            Err(Error::Server(500..)) => break,
             Err(e) => return Err(e),
         }
     }
