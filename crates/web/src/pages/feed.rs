@@ -3,6 +3,8 @@
 
 use capy_core::feed::{self, Amount};
 use capy_core::{Category, Expense, expense, money};
+use std::cell::Cell;
+
 use leptos::html;
 use leptos::prelude::*;
 
@@ -57,6 +59,12 @@ impl FeedFilter {
     }
 }
 
+thread_local! {
+    /// Vị trí cuộn của danh sách lúc mở một thẻ, để quay lại từ màn chi tiết đúng thẻ đang xem.
+    /// (Feed tự cuộn trong .feed-list nên phần ghi nhớ cuộn của .scroll trong app.rs không áp dụng.)
+    static BACK_TOP: Cell<i32> = const { Cell::new(0) };
+}
+
 #[component]
 pub fn Feed() -> impl IntoView {
     let state = AppState::get();
@@ -65,6 +73,17 @@ pub fn Feed() -> impl IntoView {
         let f = filter.get();
         let range = f.period.range(time::now());
         state.expenses.with(|v| feed::filter(v, range, &f.cats, f.amount))
+    });
+
+    let list_ref = NodeRef::<html::Ol>::new();
+    // Không dùng on_load: danh sách dựng lại khi đổi bộ lọc, on_load chạy lần hai sẽ panic.
+    Effect::new(move || {
+        if let Some(el) = list_ref.get() {
+            let top = BACK_TOP.take();
+            if top > 0 {
+                request_animation_frame(move || el.set_scroll_top(top));
+            }
+        }
     });
 
     let sheet = NodeRef::<html::Dialog>::new();
@@ -82,7 +101,15 @@ pub fn Feed() -> impl IntoView {
     view! {
         <div class="feed">
             <header class="feed-head">
-                <h1>"Feed"</h1>
+                <div class="feed-title">
+                    <h1>"Feed"</h1>
+                    <p class="feed-sum" aria-live="polite">
+                        {move || list.with(|v| format!("{} khoản · {}", v.len(), money::vnd(expense::total(v))))}
+                        {move || (filter.with(FeedFilter::active) > 0).then(|| view! {
+                            <button type="button" on:click=move |_| filter.set(FeedFilter::default())>"Bỏ lọc"</button>
+                        })}
+                    </p>
+                </div>
                 <a class="round-btn light press" href="/history" aria-label="Xem lịch tháng">
                     <Icon name="calendar" />
                 </a>
@@ -95,12 +122,6 @@ pub fn Feed() -> impl IntoView {
                     }}
                 </button>
             </header>
-            <p class="feed-sum" aria-live="polite">
-                {move || list.with(|v| format!("{} khoản · {}", v.len(), money::vnd(expense::total(v))))}
-                {move || (filter.with(FeedFilter::active) > 0).then(|| view! {
-                    <button type="button" on:click=move |_| filter.set(FeedFilter::default())>"Bỏ lọc"</button>
-                })}
-            </p>
 
             {move || if list.with(Vec::is_empty) {
                 view! {
@@ -111,7 +132,8 @@ pub fn Feed() -> impl IntoView {
                 }.into_any()
             } else {
                 view! {
-                    <ol class="feed-list">
+                    <ol class="feed-list" node_ref=list_ref
+                        on:click=move |_| if let Some(el) = list_ref.get_untracked() { BACK_TOP.set(el.scroll_top()) }>
                         <For each=move || list.get() key=|e| (e.id.clone(), e.updated_at) let:e>
                             <li><FeedCard e /></li>
                         </For>
@@ -168,7 +190,7 @@ pub fn Feed() -> impl IntoView {
     }
 }
 
-/// Một khoản trên Feed: ảnh vuông bo to, số tiền + ghi chú nổi trên ảnh, danh mục và lúc chi bên dưới.
+/// Một khoản trên Feed: thẻ polaroid to — ảnh bo tròn ở trên, dải dưới có danh mục, số tiền, ghi chú và lúc chi.
 #[component]
 fn FeedCard(e: Expense) -> impl IntoView {
     let key = e.category.key();
@@ -182,15 +204,14 @@ fn FeedCard(e: Expense) -> impl IntoView {
                     Some(id) => view! { <PhotoImg id /> }.into_any(),
                     None => view! { <div class="photo" style=format!("--c:var(--{key})")><Icon name=key class="" /></div> }.into_any(),
                 }}
-                <figcaption class="glass">
-                    <span class="num">{format!("−{}", money::vnd(e.amount))}</span>
-                    <span class="feed-note">{title}</span>
-                </figcaption>
             </figure>
-            <p class="feed-meta">
-                <span class="bubble sm" style=format!("--c:var(--{key})")><Icon name=key /></span>
-                {e.category.label()}" · "{when}
-            </p>
+            <div class="feed-info">
+                <span class="bubble" style=format!("--c:var(--{key})")><Icon name=key /></span>
+                <div class="feed-text">
+                    <span class="num feed-amt">{format!("−{}", money::vnd(e.amount))}</span>
+                    <p class="feed-meta"><span class="feed-note">{title}</span><span class="when">"· "{when}</span></p>
+                </div>
+            </div>
         </a>
     }
 }

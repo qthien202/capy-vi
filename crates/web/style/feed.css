@@ -1,16 +1,13 @@
-/* ===== Feed kiểu Locket: mỗi khoản một màn, lướt dọc bắt dính từng thẻ ===== */
-.feed {
-  /* Một thẻ = cả phần màn hình phía trên tab bar; ảnh nằm giữa, chừa chỗ cho status bar */
-  --view-h: 100dvh;
-  --card-h: calc(var(--view-h) - env(safe-area-inset-bottom) - 100px);
-  --photo-max: calc(var(--card-h) - var(--top) - 90px);
-  display: flex; flex-direction: column; gap: 8px;
-}
-@media (min-width: 600px) { .feed { --view-h: 844px; } }
-.scroll:has(.feed-list) { scroll-snap-type: y mandatory; }
+/* ===== Feed kiểu Locket: mỗi khoản một màn, lướt dọc bắt dính từng thẻ =====
+   Đầu trang đứng yên; chỉ danh sách cuộn, và nó chiếm đúng phần còn lại giữa đầu trang và tab bar
+   (.scroll đã chừa chỗ tab bar). Mỗi trang = 100% chiều cao danh sách, nên thẻ luôn vừa trọn một màn,
+   không cần đoán chiều cao màn hình / safe area. */
+.scroll:has(> .feed) { overflow: hidden; }
+.feed { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 
-.feed-head { display: flex; align-items: center; gap: 10px; scroll-snap-align: start; scroll-margin-top: calc(var(--top) + 24px); }
-.feed-head h1 { flex: 1; font-size: calc(30rem / 17); font-weight: 800; }
+.feed-head { display: flex; align-items: center; gap: 10px; }
+.feed-title { flex: 1; min-width: 0; }
+.feed-head h1 { font-size: calc(30rem / 17); font-weight: 800; line-height: 1.15; }
 .filter-btn { position: relative; }
 .filter-btn .badge {
   position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
@@ -18,28 +15,44 @@
   font-size: 12px; font-weight: 900;
 }
 .feed-sum { display: flex; align-items: center; gap: 12px; color: var(--muted); font-weight: 700; font-size: calc(14rem / 17); }
-.feed-sum button { min-height: 44px; color: var(--orange-ink); font-weight: 800; }
+/* "Bỏ lọc" nằm gọn trong dòng tóm tắt; vùng chạm nới ra đủ 44pt bằng ::after */
+.feed-sum button { position: relative; padding: 0; color: var(--orange-ink); font-weight: 800; }
+.feed-sum button::after { content: ""; position: absolute; inset: -12px -10px; }
 
-.feed-list { list-style: none; margin: 0; padding: 0; }
-.feed-list li { height: var(--card-h); scroll-snap-align: start; scroll-snap-stop: always; display: flex; }
-.feed-card { flex: 1; padding-top: var(--top); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--ink); font-weight: inherit; }
-.feed-card.press:active { transform: scale(.98); box-shadow: none; }
+.feed-list {
+  flex: 1; min-height: 0; margin: 0 -20px; padding: 0 20px; list-style: none;
+  overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-type: y mandatory; scrollbar-width: none;
+}
+.feed-list::-webkit-scrollbar { display: none; }
+.feed-list li {
+  height: 100%; padding: 8px 0 14px; scroll-snap-align: start; scroll-snap-stop: always;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Thẻ = polaroid to: ảnh bo tròn đồng tâm, số tiền + ghi chú + danh mục + giờ ở dải dưới */
+.feed-card {
+  width: 100%; max-width: 420px; max-height: 100%; display: flex; flex-direction: column; padding: 8px;
+  background: var(--card); color: var(--ink); font-weight: inherit;
+  border: 3px solid var(--ink); border-radius: 34px; box-shadow: 0 6px 0 var(--ink);
+}
+.feed-card.press:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+/* Ảnh dọc 3:4 (như ảnh chụp điện thoại) khi đủ chỗ, máy thấp thì co lại (gần vuông) để cả thẻ vẫn nằm trọn trên tab bar */
 .feed-photo {
-  position: relative; margin: 0; width: min(100%, var(--photo-max)); aspect-ratio: 1;
-  border-radius: 44px; border: 3px solid var(--ink); box-shadow: 0 7px 0 var(--ink); overflow: hidden; background: var(--soft);
+  flex: 0 1 auto; min-height: 0; width: 100%; aspect-ratio: 3 / 4; margin: 0;
+  border-radius: 26px; border: 2.5px solid var(--ink); overflow: hidden; background: var(--soft);
 }
 .feed-photo .photo { width: 100%; height: 100%; display: grid; place-items: center; object-fit: cover; background: var(--c, var(--soft)); }
 .feed-photo .photo svg { width: 96px; height: 96px; }
-.feed-photo figcaption {
-  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px);
-  display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; border-radius: 999px; white-space: nowrap;
-}
-.feed-photo figcaption .num { font-size: calc(20rem / 17); font-weight: 900; }
-.feed-note { overflow: hidden; text-overflow: ellipsis; font-weight: 800; }
-.feed-meta { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--muted); }
-.feed-meta .bubble.sm { width: 32px; height: 32px; border-radius: 10px; }
-.feed-meta .bubble .i { width: 18px; height: 18px; }
-.feed-empty { min-height: 50dvh; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
+
+.feed-info { display: flex; align-items: center; gap: 12px; padding: 12px 6px 4px; }
+.feed-info .bubble { width: 44px; height: 44px; border-radius: 14px; }
+.feed-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.feed-amt { font-size: calc(24rem / 17); font-weight: 800; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-meta { display: flex; gap: .3em; font-size: calc(14rem / 17); font-weight: 700; color: var(--muted); white-space: nowrap; }
+.feed-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 800; color: var(--ink); }
+.feed-meta .when { flex: none; }
+
+.feed-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
 
 /* ===== Bottom sheet bộ lọc ===== */
 .sheet {
