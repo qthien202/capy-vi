@@ -13,6 +13,8 @@ extern "C" {
     fn js_ready() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = commit, catch)]
     fn js_commit(slot: &str) -> Result<js_sys::Promise, JsValue>;
+    #[wasm_bindgen(js_namespace = capyVault, js_name = forget, catch)]
+    fn js_forget() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = discard, catch)]
     fn js_discard() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = signUp, catch)]
@@ -66,6 +68,11 @@ pub async fn commit(slot: &str) -> Result<(), String> {
 }
 
 /// Không lưu được slot → bỏ khóa mới (chưa mã hóa gì bằng nó); passkey đang chờ giữ để thử lại.
+/// Passkey vừa tạo mà server không nhận: nhờ trình quản lý mật khẩu xóa (Safari 26, Chrome 132+).
+pub async fn forget() {
+    let _ = call(js_forget()).await;
+}
+
 pub async fn discard() {
     let _ = call(js_discard()).await;
 }

@@ -8,6 +8,7 @@ use crate::{prefs, sync, time};
 #[component]
 pub fn Budget() -> impl IntoView {
     let state = AppState::get();
+    let taps = RwSignal::new(0u32);
 
     let status = move || match state.sync.get() {
         SyncStatus::Idle => ("var(--soft)", "Chưa đồng bộ".to_string()),
@@ -52,8 +53,37 @@ pub fn Budget() -> impl IntoView {
             </div>
         </section>
 
-        <img class="rise" style="--d:200ms;align-self:center;margin-top:8px" src="/img/logo.png" alt="Capy Ví" width="210" height="70" />
+        // Chạm logo 5 lần: hiện số đo màn hình (dò lỗi chiều cao app trên MH chính iPhone).
+        <img class="rise" style="--d:200ms;align-self:center;margin-top:8px" src="/img/logo.png" alt="Capy Ví" width="210" height="70"
+            on:click=move |_| taps.update(|n| *n += 1) />
+        <Show when=move || { taps.get() >= 5 }>
+            <pre class="diag">{viewport_diag()}</pre>
+        </Show>
     }
+}
+
+/// Số đo viewport để so với ảnh chụp màn hình khi app bị hụt chiều cao trên iPhone.
+fn viewport_diag() -> String {
+    const JS: &str = r#"(() => {
+      const p = document.createElement('div');
+      p.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+      document.body.append(p);
+      const cs = getComputedStyle(p), safe = cs.paddingTop + ' / ' + cs.paddingBottom;
+      p.remove();
+      const app = document.querySelector('.app').getBoundingClientRect();
+      return [
+        'inner ' + innerWidth + '×' + innerHeight,
+        'screen ' + screen.width + '×' + screen.height,
+        'visualViewport ' + (window.visualViewport?.height ?? '-'),
+        'html client ' + document.documentElement.clientHeight,
+        '--app-h ' + getComputedStyle(document.documentElement).getPropertyValue('--app-h'),
+        '.app top ' + app.top + ' h ' + app.height,
+        'safe top/bottom ' + safe,
+        'standalone ' + matchMedia('(display-mode: standalone)').matches + ' / ' + navigator.standalone,
+        navigator.userAgent,
+      ].join('\n');
+    })()"#;
+    js_sys::eval(JS).ok().and_then(|v| v.as_string()).unwrap_or_default()
 }
 
 /// Cách xác thực passkey trên máy này, để ghi đúng chữ trên nút.

@@ -17,10 +17,17 @@ pub fn Login() -> impl IntoView {
     let navigate = use_navigate();
     let name = RwSignal::new(prefs::username());
 
-    // Đăng nhập xong (đang / đã đồng bộ) → về trang chính.
-    Effect::new(move |_| {
-        if matches!(state.sync.get(), SyncStatus::Synced(_) | SyncStatus::Waiting) {
-            navigate("/", NavigateOptions { replace: true, ..Default::default() });
+    let home = {
+        let navigate = navigate.clone();
+        move || navigate("/", NavigateOptions { replace: true, ..Default::default() })
+    };
+    // Đã đăng nhập (vd. mở lại trang) hoặc mất mạng (app vẫn dùng offline được) → về trang chính.
+    Effect::new({
+        let home = home.clone();
+        move |_| {
+            if matches!(state.sync.get(), SyncStatus::Synced(_) | SyncStatus::Waiting | SyncStatus::Offline) {
+                home();
+            }
         }
     });
 
@@ -28,18 +35,21 @@ pub fn Login() -> impl IntoView {
     let busy = move || state.sync.get() == SyncStatus::Syncing;
     let message = move || match state.sync.get() {
         SyncStatus::Failed(m) => m,
-        SyncStatus::Offline => "Không có mạng — kết nối Internet để đăng nhập".into(),
         SyncStatus::Syncing => "Đang xác thực…".into(),
         SyncStatus::Locked => format!("Dữ liệu được mã hóa — mở khóa bằng {} để tiếp tục", biometric()),
         _ => String::new(),
     };
 
     // Passkey phải được gọi ngay trong cú bấm (Safari iOS): kiểm tên xong là gọi luôn, không chờ gì.
-    let sign_in = move |_| sync::authenticate(state, false, name.get_untracked().trim().to_string());
+    // Đăng nhập xong là vào app ngay, không chờ kết quả lượt đồng bộ sau đó.
+    let sign_in = {
+        let home = home.clone();
+        move |_| sync::authenticate(state, false, name.get_untracked().trim().to_string(), home.clone())
+    };
     let sign_up = move |_| match id::username(&name.get_untracked()) {
         Some(n) => {
             name.set(n.clone());
-            sync::authenticate(state, true, n);
+            sync::authenticate(state, true, n, home.clone());
         }
         None => state.sync.set(SyncStatus::Failed("Tên đăng nhập 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới".into())),
     };
@@ -68,7 +78,7 @@ pub fn Login() -> impl IntoView {
                     {move || format!("{} bằng {}", if locked() { "Mở khóa" } else { "Đăng nhập" }, biometric())}
                 </button>
                 <Show when=move || !locked()>
-                    <button class="btn light press" type="button" prop:disabled=busy on:click=sign_up>
+                    <button class="btn light press" type="button" prop:disabled=busy on:click=sign_up.clone()>
                         "Tạo tài khoản mới"
                     </button>
                 </Show>

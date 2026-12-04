@@ -81,6 +81,14 @@
       staged = null;
     },
 
+    // Đăng ký thất bại (tên trùng, hết lượt, mất mạng): passkey vừa tạo thành rác trong ứng dụng Mật khẩu.
+    // Báo cho trình quản lý mật khẩu xóa nó (Safari 26, Chrome 132+; máy cũ bỏ qua).
+    forget: async () => {
+      if (last?.via !== 'create') return;
+      await PublicKeyCredential.signalUnknownCredential?.({ rpId: location.hostname, credentialId: last.id }).catch(() => {});
+      last = null;
+    },
+
     // Server không nhận slot: bỏ khóa mới (chưa mã hóa gì bằng nó).
     discard: async () => {
       staged = null;

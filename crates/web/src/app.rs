@@ -53,7 +53,11 @@ fn Shell() -> impl IntoView {
             if path != "/welcome" {
                 navigate("/welcome", Default::default());
             }
-        } else if matches!(state.sync.get(), SyncStatus::SignedOut | SyncStatus::Locked) && path != "/login" {
+        } else if matches!(state.sync.get(), SyncStatus::SignedOut | SyncStatus::Locked)
+            && path != "/login"
+            // Đang chụp / sửa dở (vd. vừa có mạng lại): không chuyển trang làm mất phần đang nhập.
+            && !(path == "/capture" || path.starts_with("/expense/"))
+        {
             navigate("/login", Default::default());
         }
     });

@@ -112,8 +112,9 @@ fn prefetch_challenge() {
 }
 
 /// Bấm "Đăng nhập" / "Tạo tài khoản" / "Mở khóa": một lần passkey (Face ID / vân tay) vừa đăng nhập
-/// vừa mở khóa dữ liệu, rồi đồng bộ.
-pub fn authenticate(state: AppState, new_account: bool, name: String) {
+/// vừa mở khóa dữ liệu, rồi đồng bộ. `done` chạy ngay khi đăng nhập + mở khóa xong, trước lượt đồng bộ
+/// (đồng bộ lỗi, vd. hết hạn mức, không được giữ người dùng lại ở màn hình đăng nhập).
+pub fn authenticate(state: AppState, new_account: bool, name: String, done: impl FnOnce() + 'static) {
     let before = state.sync.get_untracked();
     let challenge = CHALLENGE.with(|c| c.borrow_mut().take()).filter(|(_, at)| time::now() - at < 4 * 60_000);
     let Some((challenge, _)) = challenge else {
@@ -125,7 +126,10 @@ pub fn authenticate(state: AppState, new_account: bool, name: String) {
     state.sync.set(SyncStatus::Syncing);
     spawn_local(async move {
         match sign_in_and_unlock(&challenge, new_account, &name).await {
-            Ok(()) => trigger(state),
+            Ok(()) => {
+                done();
+                trigger(state);
+            }
             Err(None) => {
                 // Người dùng hủy Face ID / vân tay: về như cũ.
                 state.sync.set(if matches!(before, SyncStatus::Failed(_)) { SyncStatus::SignedOut } else { before });
@@ -155,7 +159,11 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool, name: &str) -> R
     } else {
         (vault::sign_in(challenge, name).await.map_err(|_| None)?, "/api/auth/login")
     };
-    match call("POST", path, Some(payload.into()), true).await {
+    let res = call("POST", path, Some(payload.into()), true).await;
+    if new_account && res.is_err() {
+        vault::forget().await; // passkey vừa tạo không gắn được với tài khoản nào: báo máy xóa đi
+    }
+    match res {
         Ok(res) => {
             let body = json(res).await.unwrap_or_default();
             // Đang mở khóa tài khoản A mà lại chọn passkey của tài khoản B (vd. chung Apple ID):

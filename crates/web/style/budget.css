@@ -15,3 +15,4 @@
 .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 12px; text-align: center; font-weight: 700; color: var(--muted); }
 .setting .account { font-weight: 600; color: var(--muted); margin-top: -6px; }
 .setting .account b { color: var(--ink); font-weight: 800; }
+.diag { white-space: pre-wrap; word-break: break-all; font: 600 12px/1.4 ui-monospace, monospace; background: var(--card); border: 2px solid var(--ink); border-radius: 12px; padding: 10px; -webkit-user-select: text; user-select: text; }
