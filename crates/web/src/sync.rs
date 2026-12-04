@@ -17,9 +17,15 @@ use crate::{db, prefs, time, vault};
 thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     static AGAIN: Cell<bool> = const { Cell::new(false) };
-    /// `GET /api/keys` lấy sẵn lúc gặp `Locked`: bấm nút là gọi passkey ngay, không chờ mạng
-    /// (Safari chỉ cho mở Face ID trong cử chỉ người dùng).
-    static KEYS: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// Challenge đăng nhập lấy sẵn (giá trị, lúc lấy).
+    static CHALLENGE: RefCell<Option<(String, i64)>> = const { RefCell::new(None) };
+    /// Tài khoản đang đăng nhập nhưng máy chưa có khóa (Locked): "Mở khóa" phải ra đúng tài khoản này.
+    static ACCOUNT: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+async fn json_field(res: web_sys::Response, field: &str) -> Option<String> {
+    let text = JsFuture::from(res.text().ok()?).await.ok()?.as_string()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?[field].as_str().map(str::to_string)
 }
 
 enum Error {
@@ -54,6 +60,9 @@ pub fn trigger(state: AppState) {
                 Err(Error::Server(code)) => SyncStatus::Failed(format!("Máy chủ báo lỗi {code}")),
                 Err(Error::Local(e)) => SyncStatus::Failed(e),
             };
+            if matches!(status, SyncStatus::SignedOut | SyncStatus::Locked) {
+                prefetch_challenge();
+            }
             state.sync.set(status);
             if !AGAIN.with(Cell::get) {
                 break;
@@ -63,58 +72,108 @@ pub fn trigger(state: AppState) {
     });
 }
 
-/// Bấm "Mở khóa bằng Face ID": lấy / tạo khóa dữ liệu bằng passkey rồi đồng bộ.
-pub fn unlock(state: AppState) {
-    let Some(keys) = KEYS.with(|k| k.borrow().clone()) else {
-        trigger(state); // chưa lấy được danh sách khóa (vd. vừa offline) → thử lại từ đầu
+/// Lấy sẵn challenge đăng nhập: lúc bấm phải gọi passkey ngay (Safari iOS chỉ cho mở Face ID trong
+/// cử chỉ người dùng), không kịp chờ mạng. Challenge sống 5 phút trên server.
+fn prefetch_challenge() {
+    spawn_local(async {
+        let Ok(res) = call("GET", "/api/auth/challenge", None, false).await else { return };
+        let ch = json_field(res, "challenge").await;
+        CHALLENGE.with(|c| *c.borrow_mut() = ch.map(|v| (v, time::now())));
+    });
+}
+
+/// Bấm "Đăng nhập" / "Tạo tài khoản" / "Mở khóa": một lần passkey (Face ID / vân tay) vừa đăng nhập
+/// vừa mở khóa dữ liệu, rồi đồng bộ.
+pub fn authenticate(state: AppState, new_account: bool) {
+    let before = state.sync.get_untracked();
+    let challenge = CHALLENGE.with(|c| c.borrow_mut().take()).filter(|(_, at)| time::now() - at < 4 * 60_000);
+    let Some((challenge, _)) = challenge else {
+        prefetch_challenge(); // chưa có / sắp hết hạn: lấy mới, bấm lại
+        state.sync.set(SyncStatus::Failed("Chưa kết nối được máy chủ, bấm lại sau giây lát".into()));
         return;
     };
-    // Khóa nút ngay (đồng bộ, vẫn trong cử chỉ người dùng): bấm hai lần không tạo hai khóa.
+    // Khóa nút ngay (đồng bộ, vẫn trong cử chỉ người dùng): bấm hai lần không chạy hai lượt.
     state.sync.set(SyncStatus::Syncing);
     spawn_local(async move {
-        let status = match vault::unlock(&keys).await {
-            Ok(None) => None,
-            // Khóa mới chỉ được giữ trên máy khi server đã lưu bản bọc: không bao giờ mã hóa bằng
-            // một khóa mà máy khác không mở được.
-            Ok(Some(slot)) => match call("POST", "/api/keys", Some(slot.clone().into()), true).await {
-                Ok(_) => match vault::commit(&slot).await {
-                    Ok(()) => None,
-                    Err(e) => Some(SyncStatus::Failed(e)),
-                },
-                Err(e) => {
-                    vault::discard().await;
-                    Some(match e {
-                        Error::SignedOut => SyncStatus::SignedOut,
-                        Error::Offline => SyncStatus::Offline,
-                        // Máy khác vừa tạo khóa trước: lấy lại danh sách, lần bấm sau mở bằng khóa đó.
-                        Error::Server(409) => SyncStatus::Locked,
-                        _ => SyncStatus::Failed("Không lưu được khóa lên máy chủ".into()),
-                    })
-                }
-            },
-            Err(e) if e == "unsupported" => Some(SyncStatus::Failed("Máy này chưa hỗ trợ passkey mã hóa (cần iOS 18 / Android mới)".into())),
-            // Hủy Face ID, hoặc iOS cần bấm lại lần nữa sau khi tạo passkey.
-            Err(_) => Some(SyncStatus::Locked),
-        };
-        match status {
-            Some(SyncStatus::Locked) => {
-                KEYS.with(|k| k.borrow_mut().take());
-                trigger(state); // lấy lại danh sách khóa mới nhất
+        match sign_in_and_unlock(&challenge, new_account).await {
+            Ok(()) => trigger(state),
+            Err(None) => {
+                // Người dùng hủy Face ID / vân tay: về như cũ.
+                state.sync.set(if matches!(before, SyncStatus::Failed(_)) { SyncStatus::SignedOut } else { before });
+                prefetch_challenge();
             }
-            Some(s) => state.sync.set(s),
-            None => {
-                KEYS.with(|k| k.borrow_mut().take());
-                trigger(state);
+            Err(Some(SyncStatus::Locked)) => trigger(state), // kiểm lại trạng thái → Locked + challenge mới
+            Err(Some(s)) => {
+                state.sync.set(s);
+                prefetch_challenge();
             }
         }
     });
 }
 
+/// `Err(None)` = người dùng hủy; `Err(Some(trạng thái))` = lỗi cần hiện.
+async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Option<SyncStatus>> {
+    let failed = |m: &str| Some(SyncStatus::Failed(m.into()));
+    let status = |e: Error| match e {
+        Error::Offline => Some(SyncStatus::Offline),
+        Error::SignedOut => Some(SyncStatus::SignedOut),
+        _ => failed("Máy chủ đang lỗi, thử lại sau"),
+    };
+
+    let (payload, path) = if new_account {
+        (vault::sign_up(challenge).await.map_err(|_| None)?, "/api/auth/register")
+    } else {
+        (vault::sign_in(challenge).await.map_err(|_| None)?, "/api/auth/login")
+    };
+    match call("POST", path, Some(payload.into()), true).await {
+        Ok(res) => {
+            // Đang mở khóa tài khoản A mà lại chọn passkey của tài khoản B (vd. chung Apple ID):
+            // không chuyển tài khoản, kẻo dữ liệu chờ gửi của máy này lọt sang B.
+            let expected = ACCOUNT.with(|a| a.borrow().clone());
+            if let Some(expected) = expected.filter(|_| !new_account)
+                && json_field(res, "user").await.as_deref() != Some(expected.as_str())
+            {
+                let _ = call("POST", "/api/auth/logout", None, true).await;
+                return Err(failed("Passkey này thuộc tài khoản khác — hãy chọn passkey của tài khoản đang dùng"));
+            }
+        }
+        // Đăng ký chỉ trả 403 khi đã đủ số tài khoản (call() gộp 401/403 thành SignedOut).
+        Err(Error::SignedOut) if new_account => return Err(failed("Capy Ví đã đủ số tài khoản, chưa nhận thêm người mới")),
+        Err(Error::SignedOut) => return Err(failed("Passkey này chưa gắn với tài khoản nào — hãy tạo tài khoản")),
+        Err(Error::Server(400 | 409)) => return Err(failed("Passkey không hợp lệ, hãy thử lại")),
+        Err(e) => return Err(status(e)),
+    }
+
+    // Mở khóa dữ liệu bằng PRF của chính passkey vừa dùng.
+    let res = call("GET", "/api/keys", None, false).await.map_err(status)?;
+    let keys = JsFuture::from(res.text().map_err(|_| None)?).await.map_err(|_| None)?.as_string().unwrap_or_default();
+    match vault::unlock(&keys).await {
+        Ok(None) => Ok(()),
+        // Khóa mới chỉ được giữ trên máy khi server đã lưu bản bọc: không bao giờ mã hóa bằng
+        // một khóa mà máy khác không mở được.
+        Ok(Some(slot)) => match call("POST", "/api/keys", Some(slot.clone().into()), true).await {
+            Ok(_) => vault::commit(&slot).await.map_err(|e| Some(SyncStatus::Failed(e))),
+            Err(e) => {
+                vault::discard().await;
+                Err(match e {
+                    Error::Server(409) => Some(SyncStatus::Locked), // máy khác vừa tạo khóa trước
+                    e => status(e),
+                })
+            }
+        },
+        // Lúc tạo passkey máy chưa trả khóa PRF: cần thêm một lần Face ID (nút "Mở khóa").
+        Err(e) if e == "needs-prf" => Err(Some(SyncStatus::Locked)),
+        Err(e) if e == "unsupported" => Err(failed("Máy này chưa hỗ trợ mã hóa bằng passkey (cần iOS 18+ hoặc Chrome mới trên Android)")),
+        Err(e) if e == "other-passkey" => Err(failed("Passkey này chưa mở được dữ liệu của tài khoản (passkey tạo trên hệ điều hành khác)")),
+        Err(e) => Err(Some(SyncStatus::Failed(e))),
+    }
+}
+
 async fn run(state: AppState) -> Result<(), Error> {
     if !vault::ready().await {
-        let res = call("GET", "/api/keys", None, false).await?;
-        let text = JsFuture::from(res.text().map_err(js)?).await.map_err(js)?;
-        KEYS.with(|k| *k.borrow_mut() = text.as_string());
+        // Chưa có khóa trên máy: kiểm đăng nhập trước (401 → SignedOut), rồi mới tới Locked.
+        let user = json_field(call("GET", "/api/keys", None, false).await?, "user").await;
+        ACCOUNT.with(|a| *a.borrow_mut() = user);
         return Err(Error::Locked);
     }
     let mut unreadable = 0;
