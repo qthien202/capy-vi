@@ -1,14 +1,14 @@
 //! Chụp → nhập → xong. Ba bước nằm cùng trang, CSS hiện bước theo `data-step`.
 
 use capy_core::expense::{MAX_AMOUNT, MAX_NOTE};
-use capy_core::{Category, Expense, expense, money, receipt, stats};
+use capy_core::{Category, Expense, Item, expense, money, receipt, stats};
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, MediaStream};
 
-use crate::components::Icon;
+use crate::components::{Icon, ItemsEditor};
 use crate::state::AppState;
 use crate::{camera, ocr, time};
 
@@ -41,7 +41,11 @@ pub fn Capture() -> impl IntoView {
     // OCR: đang đọc, các dòng chữ đọc được, và số tiền có phải do OCR điền (để nhắc kiểm tra lại).
     let reading = RwSignal::new(false);
     let ocr_lines = RwSignal::new(Vec::<String>::new());
+    let bought = RwSignal::new(Vec::<Item>::new());
     let auto_amount = RwSignal::new(false);
+    // Ghi chú / danh sách món do OCR điền lần trước; chụp lại thì thay nếu người dùng chưa sửa.
+    let auto_note = StoredValue::new(None::<String>);
+    let auto_items = StoredValue::new(None::<Vec<Item>>);
     let scan_run = StoredValue::new(0u32);
     // Mỗi lần bật camera một số mới; stream về muộn của lượt cũ (đổi camera liên tục, đóng trang) bị tắt ngay.
     let camera_run = StoredValue::new(0u32);
@@ -102,6 +106,17 @@ pub fn Capture() -> impl IntoView {
         let run = scan_run.get_value();
         ocr_lines.set(Vec::new());
         reading.set(true);
+        // Ảnh mới: bỏ những gì OCR của ảnh cũ đã điền mà người dùng chưa đụng tới.
+        if auto_amount.get_untracked() {
+            amount.set(String::new());
+            auto_amount.set(false);
+        }
+        if auto_note.get_value().is_some_and(|n| note.with_untracked(|cur| *cur == n)) {
+            note.set(String::new());
+        }
+        if auto_items.get_value().is_some_and(|v| bought.with_untracked(|cur| *cur == v)) {
+            bought.set(Vec::new());
+        }
         spawn_local(async move {
             let text = ocr::read(&blob).await;
             if scan_run.try_get_value() != Some(run) {
@@ -109,11 +124,25 @@ pub fn Capture() -> impl IntoView {
             }
             reading.set(false);
             let Some(text) = text else { return };
+            let found = receipt::items(&text);
+            // Không thấy dòng tổng thì cộng các món.
+            let total = receipt::total(&text).or_else(|| Some(found.iter().map(|i| i.price).sum()));
             if amount.get_untracked().is_empty()
-                && let Some(a) = receipt::total(&text) {
-                    amount.set(money::group(a));
-                    auto_amount.set(true);
-                }
+                && let Some(a) = total.filter(|&a| a > 0)
+            {
+                amount.set(money::group(a));
+                auto_amount.set(true);
+            }
+            if note.with_untracked(String::is_empty) && !found.is_empty() {
+                let names: Vec<&str> = found.iter().map(|i| i.name.as_str()).collect();
+                let filled: String = names.join(", ").chars().take(MAX_NOTE).collect();
+                auto_note.set_value(Some(filled.clone()));
+                note.set(filled);
+            }
+            if bought.with_untracked(Vec::is_empty) {
+                auto_items.set_value(Some(found.clone()));
+                bought.set(found);
+            }
             // Bỏ dòng rác (ảnh không có chữ thì OCR hay đọc ra vài ký tự lẻ).
             let lines = text.lines().map(str::trim).filter(|l| l.chars().filter(|c| c.is_alphanumeric()).count() >= 3);
             ocr_lines.set(lines.take(30).map(String::from).collect());
@@ -175,6 +204,7 @@ pub fn Capture() -> impl IntoView {
             photo_id: photo_id.clone(),
             updated_at: now,
             deleted: false,
+            items: bought.get_untracked().into_iter().filter(|i| !i.name.is_empty() || i.price > 0).collect(),
         };
         saving.set(true);
         spawn_local(async move {
@@ -193,6 +223,7 @@ pub fn Capture() -> impl IntoView {
         scan_run.update_value(|n| *n += 1);
         reading.set(false);
         ocr_lines.set(Vec::new());
+        bought.set(Vec::new());
         auto_amount.set(false);
         amount.set(String::new());
         note.set(String::new());
@@ -314,6 +345,10 @@ pub fn Capture() -> impl IntoView {
                     <input type="text" maxlength="500" placeholder="Trà sữa với hội bạn…" prop:value=note
                         on:input=move |ev| note.set(event_target_value(&ev)) />
                 </label>
+
+                <Show when=move || !bought.with(Vec::is_empty)>
+                    <ItemsEditor items=bought />
+                </Show>
 
                 <Show when=move || !ocr_lines.with(Vec::is_empty)>
                     <details class="ocr toy">

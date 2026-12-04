@@ -1,13 +1,13 @@
 //! Chi tiết một khoản chi: ảnh lớn, số tiền, danh mục, thời gian; sửa và xóa.
 
 use capy_core::expense::MAX_AMOUNT;
-use capy_core::{Category, Expense, money};
+use capy_core::{Category, Expense, Item, money};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_params_map};
 
-use crate::components::{Icon, PhotoImg};
+use crate::components::{Icon, ItemsEditor, ItemsList, PhotoImg};
 use crate::state::AppState;
 use crate::time;
 
@@ -28,6 +28,7 @@ pub fn ExpenseDetail() -> impl IntoView {
     let category = RwSignal::new(Category::Food);
     let note = RwSignal::new(String::new());
     let when = RwSignal::new(String::new());
+    let bought = RwSignal::new(Vec::<Item>::new());
     let saving = RwSignal::new(false);
 
     let start_edit = move |_| {
@@ -36,6 +37,7 @@ pub fn ExpenseDetail() -> impl IntoView {
         category.set(e.category);
         note.set(e.note);
         when.set(time::to_input(e.spent_at));
+        bought.set(e.items);
         editing.set(true);
     };
 
@@ -53,6 +55,7 @@ pub fn ExpenseDetail() -> impl IntoView {
         if w != time::to_input(e.spent_at) {
             e.spent_at = time::from_input(&w).unwrap_or(e.spent_at);
         }
+        e.items = bought.get_untracked().into_iter().filter(|i| !i.name.is_empty() || i.price > 0).collect();
         e.updated_at = time::now();
         saving.set(true);
         spawn_local(async move {
@@ -117,7 +120,7 @@ pub fn ExpenseDetail() -> impl IntoView {
                         <p>"Không tìm thấy khoản chi này."</p>
                     </div>
                 }.into_any(),
-                Some(e) if editing.get() => edit_form(e, amount, category, note, when, saving, save_edit).into_any(),
+                Some(e) if editing.get() => edit_form(e, Draft { amount, category, note, when, bought }, saving, save_edit).into_any(),
                 Some(e) => view_mode(e, remove.clone()).into_any(),
             }}
         </div>
@@ -159,22 +162,26 @@ fn view_mode(e: Expense, remove: impl Fn(leptos::ev::MouseEvent) + 'static) -> i
                 <dd>{format!("{} · {}", time::long_date(e.spent_at), time::hhmm(e.spent_at))}</dd>
             </div>
         </dl>
+        {(!e.items.is_empty()).then(|| view! { <ItemsList items=e.items.clone() /> })}
         <button class="btn danger press rise" style="--d:180ms" type="button" on:click=remove>
             "Xóa khoản chi"
         </button>
     }
 }
 
-/// Cùng kiểu ô nhập với màn thêm chi tiêu (CSS trong capture.css).
-fn edit_form(
-    e: Expense,
+/// Bản nháp đang sửa.
+#[derive(Clone, Copy)]
+struct Draft {
     amount: RwSignal<String>,
     category: RwSignal<Category>,
     note: RwSignal<String>,
     when: RwSignal<String>,
-    saving: RwSignal<bool>,
-    save: impl Fn(leptos::ev::MouseEvent) + 'static,
-) -> impl IntoView {
+    bought: RwSignal<Vec<Item>>,
+}
+
+/// Cùng kiểu ô nhập với màn thêm chi tiêu (CSS trong capture.css).
+fn edit_form(e: Expense, d: Draft, saving: RwSignal<bool>, save: impl Fn(leptos::ev::MouseEvent) + 'static) -> impl IntoView {
+    let Draft { amount, category, note, when, bought } = d;
     view! {
         {photo(e.category.key(), e.photo_id.clone(), true)}
         <div class="amount toy">
@@ -210,6 +217,8 @@ fn edit_form(
             <span>"Thời gian"</span>
             <input type="datetime-local" prop:value=when on:input=move |ev| when.set(event_target_value(&ev)) />
         </label>
+
+        <ItemsEditor items=bought />
 
         <button class="btn press" type="button" on:click=save
             disabled=move || saving.get() || money::parse(&amount.get()) == 0>

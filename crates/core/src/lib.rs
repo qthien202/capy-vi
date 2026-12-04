@@ -11,4 +11,4 @@ pub mod stats;
 pub mod sync;
 
 pub use category::Category;
-pub use expense::Expense;
+pub use expense::{Expense, Item};

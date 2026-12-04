@@ -6,6 +6,23 @@ use crate::{Category, id};
 pub const MAX_AMOUNT: i64 = 1_000_000_000_000;
 /// Ghi chú dài tối đa (ký tự).
 pub const MAX_NOTE: usize = 500;
+/// Số món tối đa trên một khoản chi, và độ dài tên món.
+pub const MAX_ITEMS: usize = 50;
+pub const MAX_ITEM_NAME: usize = 120;
+
+/// Một món đã mua (thường đọc từ hóa đơn). `price` là thành tiền của dòng, đã nhân số lượng.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    pub name: String,
+    pub qty: u32,
+    pub price: i64,
+}
+
+impl Item {
+    pub fn is_valid(&self) -> bool {
+        self.name.chars().count() <= MAX_ITEM_NAME && (1..=9999).contains(&self.qty) && (0..=MAX_AMOUNT).contains(&self.price)
+    }
+}
 
 /// Một khoản chi. Thời gian là Unix milliseconds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -26,6 +43,9 @@ pub struct Expense {
     /// Xóa mềm để việc xóa cũng đồng bộ được sang máy khác.
     #[serde(default)]
     pub deleted: bool,
+    /// Các món đã mua; khoản chi cũ / nhập tay thì rỗng.
+    #[serde(default)]
+    pub items: Vec<Item>,
 }
 
 impl Expense {
@@ -40,6 +60,8 @@ impl Expense {
             && self.photo_id.as_deref().is_none_or(id::is_valid)
             && (0..=MAX_AMOUNT).contains(&self.amount)
             && self.note.chars().count() <= MAX_NOTE
+            && self.items.len() <= MAX_ITEMS
+            && self.items.iter().all(Item::is_valid)
     }
 }
 
@@ -62,6 +84,7 @@ mod tests {
             photo_id: None,
             updated_at,
             deleted,
+            items: vec![],
         }
     }
 
@@ -77,6 +100,11 @@ mod tests {
         assert!(!Expense { amount: MAX_AMOUNT + 1, ..ok.clone() }.is_valid());
         assert!(!Expense { amount: -1, ..ok.clone() }.is_valid());
         assert!(!Expense { note: "a".repeat(MAX_NOTE + 1), ..ok.clone() }.is_valid());
+        let item = Item { name: "Trà sữa".into(), qty: 1, price: 45_000 };
+        assert!(Expense { items: vec![item.clone(); MAX_ITEMS], ..ok.clone() }.is_valid());
+        assert!(!Expense { items: vec![item.clone(); MAX_ITEMS + 1], ..ok.clone() }.is_valid());
+        assert!(!Expense { items: vec![Item { qty: 0, ..item.clone() }], ..ok.clone() }.is_valid());
+        assert!(!Expense { items: vec![Item { price: -1, ..item }], ..ok.clone() }.is_valid());
         assert!(!e(1, 1, false).is_valid()); // id không phải UUID
     }
 
