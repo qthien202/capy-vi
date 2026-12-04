@@ -180,6 +180,9 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool, name: &str) -> R
             if let Some(n) = body["name"].as_str() {
                 prefs::set_username(n);
             }
+            if let Some(a) = body["avatar"].as_u64() {
+                prefs::set_avatar(a as u8);
+            }
         }
         // 403: đăng ký = đủ số tài khoản / đủ người mới hôm nay; đăng nhập = quá số lần trong ngày.
         Err(Error::Server(403)) if new_account => return Err(failed("Capy Ví tạm chưa nhận thêm người mới, thử lại sau 7 giờ sáng")),
@@ -301,6 +304,54 @@ async fn push_photos() -> Result<bool, Error> {
         }
     }
     Ok(true)
+}
+
+/// Đổi avatar (cần mạng: lưu trên server để máy khác cũng thấy).
+pub async fn set_avatar(n: u8) -> Result<(), String> {
+    let body = JsValue::from_str(&format!("{{\"avatar\":{n}}}"));
+    match call("POST", "/api/auth/avatar", Some(body), true).await {
+        Ok(_) => {
+            prefs::set_avatar(n);
+            Ok(())
+        }
+        Err(Error::Offline) => Err("Cần có mạng để đổi avatar".into()),
+        Err(Error::Server(403)) => Err("Hôm nay đã đổi avatar nhiều lần, thử lại ngày mai".into()),
+        Err(Error::Server(429)) => Err("Thao tác quá nhanh, thử lại sau một phút".into()),
+        Err(_) => Err("Chưa đổi được avatar, thử lại sau".into()),
+    }
+}
+
+/// Số khoản chi / ảnh chưa gửi lên server (đăng xuất sẽ mất).
+pub async fn unsynced() -> usize {
+    db::outbox().await.map_or(0, |v| v.len()) + db::photo_outbox().await.map_or(0, |v| v.len())
+}
+
+/// Đăng xuất: hủy phiên trên server rồi xóa sạch dữ liệu + khóa trên máy, mở lại app ở màn hình đăng nhập.
+/// Giữ cờ RUNNING suốt quá trình: không lượt đồng bộ nào ghi lại dữ liệu vào máy sau khi đã xóa.
+pub async fn sign_out() -> Result<(), String> {
+    if RUNNING.with(|r| r.replace(true)) {
+        return Err("Đang đồng bộ, thử lại sau giây lát".into());
+    }
+    let fail = |m: &str| {
+        RUNNING.with(|r| r.set(false));
+        Err(m.to_string())
+    };
+    match call("POST", "/api/auth/logout", None, true).await {
+        Ok(_) | Err(Error::SignedOut) => {}
+        // Không hủy được phiên thì không xóa máy: mở lại app vẫn đang đăng nhập, dữ liệu không mất oan.
+        Err(Error::Offline) => return fail("Cần có mạng để đăng xuất"),
+        Err(_) => return fail("Chưa đăng xuất được, thử lại sau"),
+    }
+    let wiped = vault::wipe().await;
+    if let Err(e) = db::wipe().await {
+        return fail(&format!("Chưa xóa được dữ liệu trên máy: {e}"));
+    }
+    if !wiped {
+        return fail("Chưa xóa được khóa trên máy, thử lại");
+    }
+    prefs::forget_account();
+    let _ = window().location().replace("/login");
+    Ok(())
 }
 
 /// Ảnh chụp từ máy khác: tải bản mã, giải mã, cất vào máy (không đưa vào hàng chờ tải lên).

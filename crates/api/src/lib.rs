@@ -15,6 +15,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         .post_async("/api/auth/register", auth::register)
         .post_async("/api/auth/login", auth::login)
         .post_async("/api/auth/logout", auth::logout)
+        .post_async("/api/auth/avatar", auth::set_avatar)
         .post_async("/api/sync", sync::handle)
         .get_async("/api/keys", keys::list)
         .post_async("/api/keys", keys::add)

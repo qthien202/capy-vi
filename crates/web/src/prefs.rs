@@ -7,6 +7,7 @@ const ONBOARDED: &str = "capy.onboarded";
 const BUDGET: &str = "capy.daily_budget";
 const CURSOR: &str = "capy.sync_cursor";
 const USERNAME: &str = "capy.username";
+const AVATAR: &str = "capy.avatar";
 pub const DEFAULT_BUDGET: i64 = 300_000;
 
 fn storage() -> Option<Storage> {
@@ -54,4 +55,22 @@ pub fn username() -> String {
 
 pub fn set_username(name: &str) {
     set(USERNAME, name);
+}
+
+/// Avatar đã chọn (số trong bộ `/img/avatars/<n>.svg`).
+pub fn avatar() -> u8 {
+    get(AVATAR).and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+pub fn set_avatar(n: u8) {
+    set(AVATAR, &n.to_string());
+}
+
+/// Đăng xuất: quên tài khoản trên máy này (giữ ngân sách và đã xem giới thiệu).
+pub fn forget_account() {
+    if let Some(s) = storage() {
+        for k in [CURSOR, USERNAME, AVATAR] {
+            let _ = s.remove_item(k);
+        }
+    }
 }
