@@ -2,6 +2,7 @@ mod app;
 mod camera;
 mod components;
 mod db;
+mod ocr;
 mod pages;
 mod prefs;
 mod splash;

@@ -5,6 +5,7 @@ pub mod expense;
 pub mod id;
 pub mod jwt;
 pub mod money;
+pub mod receipt;
 pub mod stats;
 pub mod sync;
 
