@@ -51,4 +51,7 @@ Bật đăng nhập: **Zero Trust → Access → Applications → Add (Self-host
 Worker tự kiểm chữ ký JWT `Cf-Access-Jwt-Assertion` (không tin header email), nên request không qua
 Access — kể cả trong lúc chưa cấu hình xong — đều bị trả 401. Không đặt `DEV_USER` trên production.
 
-Trên iPhone: mở link bằng Safari → Chia sẻ → **Thêm vào MH chính**.
+Trên iPhone: mở link bằng Safari → Chia sẻ → **Thêm vào MH chính**, rồi mở app từ màn hình chính và
+đăng nhập một lần ngay trong app. App trên MH chính có cookie riêng, không dùng chung với Safari.
+Nên đặt **Session Duration** của Access dài (vd. 1 tháng) để ít phải đăng nhập lại. Khi hết phiên, tab
+Ngân sách hiện nút **Đăng nhập**. Trong lúc đó vẫn ghi chi tiêu offline bình thường và sẽ đồng bộ sau.

@@ -14,7 +14,7 @@ pub fn Budget() -> impl IntoView {
         SyncStatus::Syncing => ("var(--drink)", "Đang đồng bộ…".to_string()),
         SyncStatus::Synced(at) => ("var(--mint)", format!("Đã đồng bộ lúc {}", time::hhmm(at))),
         SyncStatus::Offline => ("var(--soft)", "Đang offline — dữ liệu vẫn lưu trên máy".to_string()),
-        SyncStatus::SignedOut => ("var(--food)", "Chưa đăng nhập — mở lại app để đăng nhập".to_string()),
+        SyncStatus::SignedOut => ("var(--food)", "Hết phiên đăng nhập — dữ liệu vẫn lưu trên máy".to_string()),
         SyncStatus::Failed(e) => ("var(--food)", format!("Lỗi đồng bộ: {e}")),
     };
 
@@ -42,8 +42,16 @@ pub fn Budget() -> impl IntoView {
                 <p>{move || status().1}</p>
                 <button class="btn press" type="button"
                     prop:disabled=move || state.sync.get() == SyncStatus::Syncing
-                    on:click=move |_| sync::trigger(state)>
-                    "Đồng bộ"
+                    on:click=move |_| {
+                        // App trên MH chính có cookie riêng (không chung Safari): tải lại để Access
+                        // hiện trang đăng nhập ngay trong app, xong quay về đây.
+                        if state.sync.get_untracked() == SyncStatus::SignedOut {
+                            let _ = window().location().reload();
+                        } else {
+                            sync::trigger(state);
+                        }
+                    }>
+                    {move || if state.sync.get() == SyncStatus::SignedOut { "Đăng nhập" } else { "Đồng bộ" }}
                 </button>
             </div>
         </section>
