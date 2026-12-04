@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#1B2340">
+  <title>Chụp chi tiêu · Capy Ví</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/capture.css">
+  <script src="js/capture.js" defer></script>
+</head>
+<body data-step="camera">
+<main class="app">
+
+  <!-- Bước 1: camera -->
+  <section class="step step-camera" aria-label="Chụp ảnh chi tiêu">
+    <div class="cam-top">
+      <a class="round-btn glass" href="index.html" aria-label="Đóng"><svg class="i" aria-hidden="true"><use href="img/icons.svg#close"/></svg></a>
+      <div class="seg glass" role="radiogroup" aria-label="Chế độ chụp">
+        <label><input type="radio" name="mode" value="item" checked><span>Món đồ</span></label>
+        <label><input type="radio" name="mode" value="receipt"><span>Hóa đơn</span></label>
+      </div>
+      <button class="round-btn glass" id="flash" type="button" aria-pressed="false" aria-label="Đèn flash"><svg class="i" aria-hidden="true"><use href="img/icons.svg#flash"/></svg></button>
+    </div>
+
+    <div class="viewfinder">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="vf-empty">
+        <img class="bob" src="img/capy.svg" alt="" width="120" height="114">
+        <p>Cho phép dùng camera để chụp nhé.<br>Hoặc chọn ảnh có sẵn bên dưới.</p>
+      </div>
+      <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+      <p class="hint">Đưa món đồ hoặc hóa đơn vào khung nha</p>
+    </div>
+
+    <div class="cam-controls">
+      <label class="round-btn big glass" aria-label="Chọn ảnh từ thư viện">
+        <input id="pick" class="sr-only" type="file" accept="image/*">
+        <svg class="i" aria-hidden="true"><use href="img/icons.svg#image"/></svg>
+      </label>
+      <button id="shutter" class="shutter" type="button" aria-label="Chụp"><span></span></button>
+      <button id="flip" class="round-btn big glass" type="button" aria-label="Đổi camera trước/sau"><svg class="i" aria-hidden="true"><use href="img/icons.svg#flip"/></svg></button>
+    </div>
+    <div class="flash-overlay" aria-hidden="true"></div>
+  </section>
+
+  <!-- Bước 2: nhập thông tin -->
+  <section class="step step-form" aria-labelledby="form-title">
+    <header class="form-head">
+      <button class="round-btn light press" type="button" data-go="camera" aria-label="Chụp lại"><svg class="i" aria-hidden="true"><use href="img/icons.svg#back"/></svg></button>
+      <h1 id="form-title">Thêm chi tiêu</h1>
+      <span class="spacer"></span>
+    </header>
+
+    <figure class="preview">
+      <img id="shot" alt="Ảnh vừa chụp">
+      <div class="shot-empty"><svg aria-hidden="true"><use href="img/icons.svg#boba"/></svg></div>
+      <figcaption>Hôm nay · 15:40</figcaption>
+    </figure>
+
+    <div class="amount toy">
+      <label for="amount">Số tiền</label>
+      <div class="amount-row">
+        <input id="amount" class="num" inputmode="numeric" autocomplete="off" value="45.000">
+        <span class="num">đ</span>
+      </div>
+      <div class="quick">
+        <button class="press" type="button" data-add="5000">+5k</button>
+        <button class="press" type="button" data-add="10000">+10k</button>
+        <button class="press" type="button" data-add="20000">+20k</button>
+        <button class="press" type="button" data-add="50000">+50k</button>
+        <button class="press clear" type="button" data-add="0">Xóa</button>
+      </div>
+    </div>
+
+    <fieldset class="cats">
+      <legend>Danh mục</legend>
+      <label class="press" style="--c:var(--food);--i:var(--food-ink)"><input type="radio" name="cat" value="Ăn uống"><svg class="i" aria-hidden="true"><use href="img/icons.svg#food"/></svg>Ăn uống</label>
+      <label class="press" style="--c:var(--drink);--i:var(--drink-ink)"><input type="radio" name="cat" value="Đồ uống" checked><svg class="i" aria-hidden="true"><use href="img/icons.svg#drink"/></svg>Đồ uống</label>
+      <label class="press" style="--c:var(--ride);--i:var(--ride-ink)"><input type="radio" name="cat" value="Di chuyển"><svg class="i" aria-hidden="true"><use href="img/icons.svg#ride"/></svg>Di chuyển</label>
+      <label class="press" style="--c:var(--shop);--i:var(--shop-ink)"><input type="radio" name="cat" value="Mua sắm"><svg class="i" aria-hidden="true"><use href="img/icons.svg#shop"/></svg>Mua sắm</label>
+      <label class="press" style="--c:var(--boba);--i:var(--boba-ink)"><input type="radio" name="cat" value="Ăn vặt"><svg class="i" aria-hidden="true"><use href="img/icons.svg#boba"/></svg>Ăn vặt</label>
+      <label class="press" style="--c:var(--soft)"><input type="radio" name="cat" value="Khác"><svg class="i" aria-hidden="true"><use href="img/icons.svg#more"/></svg>Khác</label>
+    </fieldset>
+
+    <label class="note toy">
+      <span>Ghi chú</span>
+      <input id="note" type="text" placeholder="Trà sữa với hội bạn…">
+    </label>
+
+    <button id="save" class="btn press" type="button">Ghi vào sổ</button>
+  </section>
+
+  <!-- Bước 3: đã lưu -->
+  <section class="step step-done" aria-live="polite">
+    <div class="rain" aria-hidden="true">
+      <i style="--x:8%;--d:0s"></i><i style="--x:22%;--d:.35s"></i><i style="--x:38%;--d:.1s"></i><i style="--x:52%;--d:.5s"></i>
+      <i style="--x:66%;--d:.2s"></i><i style="--x:80%;--d:.6s"></i><i style="--x:90%;--d:.15s"></i><i style="--x:30%;--d:.75s"></i>
+    </div>
+    <img class="mascot-big" src="img/capy.svg" alt="" width="180" height="171">
+    <h1>Capy ghi sổ rồi nha!</h1>
+    <p class="num done-amount" id="done-amount">−45.000đ</p>
+    <p class="muted" id="done-detail">Đồ uống · hôm nay còn 70.000đ</p>
+    <div class="done-actions">
+      <a class="btn press" href="index.html">Về trang chủ</a>
+      <button class="ghost press" type="button" data-go="camera">Chụp món khác</button>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

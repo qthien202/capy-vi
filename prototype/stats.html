@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#FBF6EC">
+  <title>Thống kê · Capy Ví</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/stats.css">
+  <script src="js/tab-bar.js" defer></script>
+</head>
+<body>
+<main class="app">
+
+  <header class="stats-head rise">
+    <h1>Thống kê</h1>
+    <div class="seg" role="radiogroup" aria-label="Khoảng thời gian">
+      <label><input type="radio" name="range" value="week"><span>Tuần</span></label>
+      <label><input type="radio" name="range" value="month" checked><span>Tháng</span></label>
+    </div>
+  </header>
+
+  <section class="donut-card toy rise" style="--d:80ms" aria-labelledby="by-cat">
+    <h2 id="by-cat">Tháng 11 tiêu vào đâu?</h2>
+    <div class="donut-wrap">
+      <svg class="donut" viewBox="0 0 42 42" role="img" aria-label="Ăn uống 35%, Đồ uống 20%, Di chuyển 18%, Mua sắm 16%, Ăn vặt 11%">
+        <circle class="outline" cx="21" cy="21" r="17"/>
+        <circle class="seg-arc" style="--p:33.5;--o:0;--col:#FFB37A;--d:.2s" cx="21" cy="21" r="17" pathLength="100"/>
+        <circle class="seg-arc" style="--p:18.5;--o:-35;--col:#FFD84D;--d:.35s" cx="21" cy="21" r="17" pathLength="100"/>
+        <circle class="seg-arc" style="--p:16.5;--o:-55;--col:#7FD8C0;--d:.5s" cx="21" cy="21" r="17" pathLength="100"/>
+        <circle class="seg-arc" style="--p:14.5;--o:-73;--col:#8FB4FF;--d:.65s" cx="21" cy="21" r="17" pathLength="100"/>
+        <circle class="seg-arc" style="--p:9.5;--o:-89;--col:#C3A6FF;--d:.8s" cx="21" cy="21" r="17" pathLength="100"/>
+      </svg>
+      <div class="donut-center">
+        <p class="num">4.320.000đ</p>
+        <p class="muted">trên ngân sách 5.000.000đ</p>
+      </div>
+    </div>
+
+    <ul class="legend">
+      <li style="--col:#FFB37A;--c:var(--food);--i:var(--food-ink);--w:100%"><span class="bubble sm"><svg class="i" aria-hidden="true"><use href="img/icons.svg#food"/></svg></span><span class="name">Ăn uống</span><span class="track-bar"><i></i></span><span class="num">1.520k</span></li>
+      <li style="--col:#FFD84D;--c:var(--drink);--i:var(--drink-ink);--w:57%"><span class="bubble sm"><svg class="i" aria-hidden="true"><use href="img/icons.svg#drink"/></svg></span><span class="name">Đồ uống</span><span class="track-bar"><i></i></span><span class="num">860k</span></li>
+      <li style="--col:#7FD8C0;--c:var(--ride);--i:var(--ride-ink);--w:51%"><span class="bubble sm"><svg class="i" aria-hidden="true"><use href="img/icons.svg#ride"/></svg></span><span class="name">Di chuyển</span><span class="track-bar"><i></i></span><span class="num">780k</span></li>
+      <li style="--col:#8FB4FF;--c:var(--shop);--i:var(--shop-ink);--w:45%"><span class="bubble sm"><svg class="i" aria-hidden="true"><use href="img/icons.svg#shop"/></svg></span><span class="name">Mua sắm</span><span class="track-bar"><i></i></span><span class="num">690k</span></li>
+      <li style="--col:#C3A6FF;--c:var(--boba);--i:var(--boba-ink);--w:31%"><span class="bubble sm"><svg class="i" aria-hidden="true"><use href="img/icons.svg#boba"/></svg></span><span class="name">Ăn vặt</span><span class="track-bar"><i></i></span><span class="num">470k</span></li>
+    </ul>
+  </section>
+
+  <section class="week-card toy rise" style="--d:160ms" aria-labelledby="by-week">
+    <div class="section-head">
+      <h2 id="by-week">Tuần này</h2>
+      <p class="muted"><b class="num">1.095.000đ</b></p>
+    </div>
+    <div class="bars" role="img" aria-label="Chi tiêu theo ngày: T2 120k, T3 85k, T4 210k, T5 140k, T6 95k, T7 260k, CN 185k">
+      <div style="--h:46%;--d:.25s"><span class="v">120k</span><i></i><span class="day">T2</span></div>
+      <div style="--h:33%;--d:.32s"><span class="v">85k</span><i></i><span class="day">T3</span></div>
+      <div style="--h:81%;--d:.39s"><span class="v">210k</span><i></i><span class="day">T4</span></div>
+      <div style="--h:54%;--d:.46s"><span class="v">140k</span><i></i><span class="day">T5</span></div>
+      <div style="--h:37%;--d:.53s"><span class="v">95k</span><i></i><span class="day">T6</span></div>
+      <div class="peak" style="--h:100%;--d:.6s"><span class="v">260k</span><i></i><span class="day">T7</span></div>
+      <div style="--h:71%;--d:.67s"><span class="v">185k</span><i></i><span class="day">CN</span></div>
+    </div>
+    <p class="tip">
+      <img src="img/capy.svg" alt="" width="36" height="34">
+      Thứ Bảy tiêu nhiều nhất nè, cuối tuần nhớ để ý nha!
+    </p>
+  </section>
+
+  <tab-bar active="stats"></tab-bar>
+</main>
+</body>
+</html>
