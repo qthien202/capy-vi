@@ -1,0 +1,16 @@
+/* Màn chi tiết khoản chi */
+.detail { display: flex; flex-direction: column; gap: 18px; padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
+.detail-photo { margin: 0; padding: 8px; border-radius: 26px; }
+.detail-photo .photo { width: 100%; aspect-ratio: 1; border-radius: 18px; border: 2px solid var(--ink); display: grid; place-items: center; background: var(--c); color: var(--ink); }
+.detail-photo .photo svg { width: 72px; height: 72px; }
+.detail-photo img.photo { display: block; object-fit: cover; background: var(--soft); }
+.detail-head { text-align: center; }
+.detail-amount { font-size: 40px; font-weight: 800; line-height: 1.1; }
+.detail-head h2 { margin-top: 4px; font-size: calc(19rem / 17); font-weight: 800; }
+.detail-meta { margin: 0; padding: 4px 16px; }
+.detail-meta > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }
+.detail-meta > div + div { border-top: 2px dashed var(--soft); }
+.detail-meta dt { font-size: calc(14rem / 17); font-weight: 700; color: var(--muted); }
+.detail-meta dd { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 800; text-align: right; }
+/* Hành động xóa: chữ đỏ trên nền trắng (#B42318 / #FFF ≈ 6.5:1) */
+.btn.danger { background: var(--card); color: #B42318; }

@@ -7,5 +7,5 @@ mod tab_bar;
 pub use budget_picker::BudgetPicker;
 pub use expense_row::ExpenseRow;
 pub use icon::Icon;
-pub use photo::PhotoCard;
+pub use photo::{PhotoCard, PhotoImg};
 pub use tab_bar::TabBar;

@@ -61,7 +61,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   overflow-x: clip; /* clip, không phải hidden: hidden làm hỏng sticky của tab bar */
 }
 @media (max-width: 599px) {
-  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  /* Cùng màu nền app: iOS tô status bar bằng màu nền trang → liền khối, chữ status bar vẫn tối. */
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
   .app { position: fixed; inset: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
   /* Tab bar cố định theo màn hình, ngoài vùng cuộn; chừa chỗ để nội dung cuối không bị che. */
   .app:has(> .tab-bar) { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
@@ -160,7 +161,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 }
 .tab-bar .tabs {
   --idx: 0;
-  position: relative; flex: 1; display: flex; padding: 4px; border-radius: 999px;
+  position: relative; flex: 1; min-width: 0; display: flex; padding: 4px; border-radius: 999px;
 }
 .tab-bar .lens {
   position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4);
@@ -177,7 +178,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes squish2 { 35% { scale: 1.18 .88; } 70% { scale: .96 1.04; } }
 
 .tab-bar .tabs a {
-  position: relative; flex: 1; height: 54px; border-radius: 999px;
+  position: relative; flex: 1; min-width: 0; height: 54px; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   color: var(--ink); font-size: 10px; font-weight: 700; letter-spacing: .1px; /* nhãn tab giữ cỡ cố định như iOS */
   transition: color .3s, transform .3s var(--spring);
