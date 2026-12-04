@@ -1,14 +1,14 @@
 /* Trang Ngân sách & đồng bộ */
 .budget-page h1 { font-size: 30px; font-weight: 800; }
 .setting { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.setting h2 { font-size: 17px; font-weight: 800; }
+.setting h2 { font-size: calc(17rem / 17); font-weight: 800; }
 .setting .budget-input { max-width: none; padding: 10px 16px; justify-content: flex-start; }
 .setting .budget-input input { text-align: left; }
 .setting .chips { justify-content: flex-start; }
 .sync-row { display: flex; align-items: center; gap: 12px; }
 .sync-row .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: var(--c); flex: none; }
 .sync-row p { flex: 1; font-weight: 700; }
-.sync-row .btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.sync-row .btn { min-height: 44px; padding: 0 16px; font-size: calc(15rem / 17); }
 
 /* Trạng thái trống dùng chung */
 .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 12px; text-align: center; font-weight: 700; color: var(--muted); }

@@ -27,6 +27,10 @@
   color: var(--ink);
 }
 
+/* Dynamic Type: 1rem = cỡ chữ body của hệ thống (17px mặc định, lớn theo Cài đặt › Cỡ chữ). */
+html { font-size: 17px; }
+@supports (font: -apple-system-body) { html { font: -apple-system-body; font-family: Nunito, system-ui, sans-serif; } }
+
 * { box-sizing: border-box; }
 body { margin: 0; background: #E9E1D0; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, .num { font-family: "Baloo 2", system-ui, sans-serif; margin: 0; }
@@ -48,7 +52,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   display: flex;
   flex-direction: column;
   gap: 24px;
-  overflow-x: hidden;
+  overflow-x: clip; /* clip, không phải hidden: hidden làm hỏng sticky của tab bar */
 }
 @media (min-width: 600px) {
   body { padding: 32px 0; }
@@ -71,15 +75,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   display: flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 56px; padding: 0 24px; border-radius: 18px;
   background: var(--orange); color: var(--ink); border: var(--line); box-shadow: 0 5px 0 var(--ink);
-  font-weight: 900; font-size: 17px;
+  font-weight: 900; font-size: calc(17rem / 17);
 }
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 800;
+  padding: 6px 12px; border-radius: 999px; font-size: calc(14rem / 17); font-weight: 800;
   background: var(--card); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
 }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; }
-.section-head h2 { font-size: 20px; font-weight: 800; }
+.section-head h2 { font-size: calc(20rem / 17); font-weight: 800; }
 
 /* bấm = lún xuống thật (bóng co lại) */
 .press { transition: transform .25s var(--spring), box-shadow .25s var(--spring); }
@@ -93,7 +97,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .polaroid .photo { height: 88px; border-radius: 10px; border: 2px solid var(--ink); display: grid; place-items: center; background: var(--c); color: var(--ink); }
 .polaroid .photo svg { width: 40px; height: 40px; }
 .polaroid img.photo { width: 100%; object-fit: cover; display: block; }
-.polaroid figcaption { margin-top: 6px; font-size: 12px; font-weight: 800; text-align: center; }
+.polaroid figcaption { margin-top: 6px; font-size: calc(12rem / 17); font-weight: 800; text-align: center; }
 
 /* ===== Motion ===== */
 @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.96); } }
@@ -115,6 +119,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Tăng tương phản / giảm trong suốt: kính thành nền đặc, viền mực */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--card) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 2px solid var(--ink) !important; }
+  .step-camera .glass { background: var(--ink) !important; border-color: #FFF !important; }
 }
 
 /* ===== Tab bar Liquid Glass (kiểu iOS 26) ===== */
@@ -156,7 +166,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .tab-bar .tabs a {
   position: relative; flex: 1; height: 54px; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  color: var(--ink); font-size: 10px; font-weight: 700; letter-spacing: .1px;
+  color: var(--ink); font-size: 10px; font-weight: 700; letter-spacing: .1px; /* nhãn tab giữ cỡ cố định như iOS */
   transition: color .3s, transform .3s var(--spring);
 }
 .tab-bar .tabs a:active { transform: scale(.9); }
