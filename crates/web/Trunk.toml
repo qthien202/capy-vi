@@ -1,0 +1,9 @@
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+port = 8080
+# Chạy `wrangler dev` (cổng 8787) song song để có API local.
+[[proxy]]
+backend = "http://127.0.0.1:8787/api/"

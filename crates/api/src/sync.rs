@@ -1,5 +1,5 @@
 use capy_core::sync::{MAX_CHANGES, PAGE_SIZE, SyncRequest, SyncResponse};
-use capy_core::{Category, Expense, id};
+use capy_core::{Category, Expense};
 use serde::Deserialize;
 use worker::wasm_bindgen::JsValue;
 use worker::{Request, Response, Result, RouteContext};
@@ -36,7 +36,7 @@ struct Row {
 }
 
 pub async fn handle(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
-    let user = match auth::user(&req, &ctx) {
+    let user = match auth::user(&req, &ctx).await {
         Ok(u) => u,
         Err(resp) => return resp,
     };
@@ -46,15 +46,13 @@ pub async fn handle(mut req: Request, ctx: RouteContext<()>) -> Result<Response>
     if body.changes.len() > MAX_CHANGES {
         return Response::error("Quá nhiều thay đổi trong một lần", 413);
     }
-    if !body.changes.iter().all(valid) {
-        return Response::error("Khoản chi không hợp lệ", 400);
-    }
+    // Bỏ qua dòng hỏng thay vì từ chối cả gói: một dòng xấu không được chặn đồng bộ mãi mãi.
+    let changes: Vec<&Expense> = body.changes.iter().filter(|e| e.is_valid()).collect();
 
     let db = ctx.d1("DB")?;
 
-    if !body.changes.is_empty() {
-        let stmts = body
-            .changes
+    if !changes.is_empty() {
+        let stmts = changes
             .iter()
             .map(|e| db.prepare(UPSERT).bind(&upsert_args(&user, e)))
             .collect::<Result<Vec<_>>>()?;
@@ -78,21 +76,13 @@ fn upsert_args(user: &str, e: &Expense) -> [JsValue; 9] {
         user.into(),
         e.id.as_str().into(),
         (e.amount as f64).into(),
-        e.category.key().into(),
+        e.category.code().into(),
         e.note.as_str().into(),
         (e.spent_at as f64).into(),
         e.photo_id.as_deref().map_or(JsValue::NULL, JsValue::from),
         (e.updated_at as f64).into(),
         (u8::from(e.deleted) as f64).into(),
     ]
-}
-
-/// Chặn dữ liệu rác từ client trước khi ghi.
-fn valid(e: &Expense) -> bool {
-    id::is_valid(&e.id)
-        && e.photo_id.as_deref().is_none_or(id::is_valid)
-        && (0..=1_000_000_000_000).contains(&e.amount)
-        && e.note.chars().count() <= 500
 }
 
 impl From<Row> for Expense {

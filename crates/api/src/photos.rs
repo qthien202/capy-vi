@@ -13,7 +13,7 @@ fn key(user: &str, ctx: &RouteContext<()>) -> std::result::Result<String, Result
 }
 
 pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
-    let key = match auth::user(&req, &ctx).and_then(|u| key(&u, &ctx)) {
+    let key = match auth::user(&req, &ctx).await.and_then(|u| key(&u, &ctx)) {
         Ok(k) => k,
         Err(resp) => return resp,
     };
@@ -31,7 +31,7 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
 }
 
 pub async fn get(req: Request, ctx: RouteContext<()>) -> Result<Response> {
-    let key = match auth::user(&req, &ctx).and_then(|u| key(&u, &ctx)) {
+    let key = match auth::user(&req, &ctx).await.and_then(|u| key(&u, &ctx)) {
         Ok(k) => k,
         Err(resp) => return resp,
     };
