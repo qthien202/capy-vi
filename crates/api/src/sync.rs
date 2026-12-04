@@ -78,7 +78,7 @@ fn upsert_args(user: &str, e: &Expense) -> [JsValue; 9] {
         user.into(),
         e.id.as_str().into(),
         (e.amount as f64).into(),
-        e.category.key().into(),
+        e.category.code().into(),
         e.note.as_str().into(),
         (e.spent_at as f64).into(),
         e.photo_id.as_deref().map_or(JsValue::NULL, JsValue::from),
