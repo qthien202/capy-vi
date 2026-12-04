@@ -11,6 +11,10 @@ use web_sys::Blob;
 extern "C" {
     #[wasm_bindgen(js_namespace = capyVault, js_name = ready, catch)]
     fn js_ready() -> Result<js_sys::Promise, JsValue>;
+    #[wasm_bindgen(js_namespace = capyVault, js_name = commit, catch)]
+    fn js_commit() -> Result<js_sys::Promise, JsValue>;
+    #[wasm_bindgen(js_namespace = capyVault, js_name = discard, catch)]
+    fn js_discard() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = unlock, catch)]
     fn js_unlock(keys: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = seal, catch)]
@@ -42,6 +46,16 @@ pub async fn unlock(keys: &str) -> Result<Option<String>, String> {
     Ok(call(js_unlock(keys)).await?.as_string())
 }
 
+/// Server đã lưu slot của khóa mới → giữ khóa trên máy.
+pub async fn commit() -> Result<(), String> {
+    call(js_commit()).await.map(drop)
+}
+
+/// Không lưu được slot → bỏ khóa mới (chưa mã hóa gì bằng nó); passkey đang chờ giữ để thử lại.
+pub async fn discard() {
+    let _ = call(js_discard()).await;
+}
+
 pub async fn seal(e: &Expense) -> Result<Record, String> {
     let json = serde_json::to_string(e).map_err(|e| e.to_string())?;
     let data = call(js_seal(&json, &e.id)).await?.as_string().unwrap_or_default();
@@ -51,7 +65,8 @@ pub async fn seal(e: &Expense) -> Result<Record, String> {
 /// `None` nếu không giải mã được (khóa khác / dữ liệu hỏng).
 pub async fn open(r: &Record) -> Option<Expense> {
     let json = call(js_open(&r.data, &r.id)).await.ok()?.as_string()?;
-    serde_json::from_str::<Expense>(&json).ok().filter(|e| e.id == r.id)
+    // Máy khác (bản cũ / lỗi) có thể gửi dòng sai: server không kiểm được nữa nên kiểm ở đây.
+    serde_json::from_str::<Expense>(&json).ok().filter(|e| e.id == r.id && e.is_valid())
 }
 
 pub async fn seal_blob(blob: &Blob, id: &str) -> Result<Blob, String> {

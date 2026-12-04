@@ -1,6 +1,6 @@
 //! Khóa dữ liệu đã bọc bằng passkey. Server chỉ cất giữ; không có passkey thì không mở được.
 
-use capy_core::sync::{KeySlot, Keys, MAX_KEY_SLOTS};
+use capy_core::sync::{KeySlot, Keys};
 use worker::{Request, Response, Result, RouteContext};
 
 use crate::auth;
@@ -31,18 +31,20 @@ pub async fn add(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
     if !slot.is_valid() {
         return Response::error("Khóa không hợp lệ", 400);
     }
-    // Giữ nguyên khóa đã có (không cho ghi đè); tối đa MAX_KEY_SLOTS passkey mỗi người.
+    // Chỉ nhận khóa đầu tiên của mỗi người (một câu SQL, không chạy đua): hai máy cùng tạo khóa
+    // thì máy sau nhận 409 và mở bằng khóa đã có, dữ liệu không bị tách làm hai khóa.
+    // ponytail: thêm passkey thứ hai (vd. Android + iPhone) cần bọc lại khóa cũ; làm khi có nhu cầu.
     let added = ctx
         .d1("DB")?
         .prepare(
-            "INSERT OR IGNORE INTO key_slots (user_id, credential, wrapped)
-             SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM key_slots WHERE user_id = ?1) < ?4",
+            "INSERT INTO key_slots (user_id, credential, wrapped)
+             SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM key_slots WHERE user_id = ?1)",
         )
-        .bind(&[user.as_str().into(), slot.credential.into(), slot.wrapped.into(), (MAX_KEY_SLOTS as f64).into()])?
+        .bind(&[user.as_str().into(), slot.credential.into(), slot.wrapped.into()])?
         .run()
         .await?;
     match added.meta()?.and_then(|m| m.changes) {
-        Some(0) => Response::error("Đã đủ số passkey hoặc passkey đã có", 409),
+        Some(0) => Response::error("Đã có khóa mã hóa", 409),
         _ => Ok(Response::empty()?.with_status(204)),
     }
 }

@@ -72,17 +72,33 @@ pub fn unlock(state: AppState) {
     spawn_local(async move {
         let status = match vault::unlock(&keys).await {
             Ok(None) => None,
+            // Khóa mới chỉ được giữ trên máy khi server đã lưu bản bọc: không bao giờ mã hóa bằng
+            // một khóa mà máy khác không mở được.
             Ok(Some(slot)) => match call("POST", "/api/keys", Some(slot.into()), true).await {
-                Ok(_) => None,
-                Err(Error::SignedOut) => Some(SyncStatus::SignedOut),
-                Err(Error::Offline) => Some(SyncStatus::Offline),
-                Err(_) => Some(SyncStatus::Failed("Không lưu được khóa lên máy chủ".into())),
+                Ok(_) => match vault::commit().await {
+                    Ok(()) => None,
+                    Err(e) => Some(SyncStatus::Failed(e)),
+                },
+                Err(e) => {
+                    vault::discard().await;
+                    Some(match e {
+                        Error::SignedOut => SyncStatus::SignedOut,
+                        Error::Offline => SyncStatus::Offline,
+                        // Máy khác vừa tạo khóa trước: lấy lại danh sách, lần bấm sau mở bằng khóa đó.
+                        Error::Server(409) => SyncStatus::Locked,
+                        _ => SyncStatus::Failed("Không lưu được khóa lên máy chủ".into()),
+                    })
+                }
             },
             Err(e) if e == "unsupported" => Some(SyncStatus::Failed("Máy này chưa hỗ trợ passkey mã hóa (cần iOS 18 / Android mới)".into())),
             // Hủy Face ID, hoặc iOS cần bấm lại lần nữa sau khi tạo passkey.
             Err(_) => Some(SyncStatus::Locked),
         };
         match status {
+            Some(SyncStatus::Locked) => {
+                KEYS.with(|k| k.borrow_mut().take());
+                trigger(state); // lấy lại danh sách khóa mới nhất
+            }
             Some(s) => state.sync.set(s),
             None => {
                 KEYS.with(|k| k.borrow_mut().take());
@@ -99,6 +115,7 @@ async fn run(state: AppState) -> Result<(), Error> {
         KEYS.with(|k| *k.borrow_mut() = text.as_string());
         return Err(Error::Locked);
     }
+    let mut unreadable = 0;
     loop {
         // Ảnh trước khoản chi, mỗi vòng: máy khác kéo khoản chi về là có ảnh để tải.
         push_photos().await?;
@@ -128,8 +145,11 @@ async fn run(state: AppState) -> Result<(), Error> {
         }
         let pulled = res.changes.len();
         for record in res.changes {
-            // Không mở được (khóa khác / hỏng): bỏ qua dòng đó, không chặn cả lượt.
-            let Some(incoming) = vault::open(&record).await else { continue };
+            // Không mở được (khóa khác / hỏng): bỏ qua dòng đó, không chặn cả lượt, nhưng báo ra.
+            let Some(incoming) = vault::open(&record).await else {
+                unreadable += 1;
+                continue;
+            };
             if db::merge_incoming(&incoming).await? {
                 state.put_local(incoming);
             }
@@ -137,7 +157,10 @@ async fn run(state: AppState) -> Result<(), Error> {
         prefs::set_sync_cursor(res.cursor);
 
         if pulled < PAGE_SIZE && db::outbox().await?.is_empty() {
-            return Ok(());
+            return match unreadable {
+                0 => Ok(()),
+                n => Err(Error::Local(format!("{n} khoản trên máy chủ không mở được bằng khóa của máy này"))),
+            };
         }
     }
 }

@@ -21,16 +21,20 @@
       open.onupgradeneeded = () => open.result.createObjectStore('k');
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
-        const tx = open.result.transaction('k', mode);
+        const db = open.result;
+        const tx = db.transaction('k', mode);
         const req = run(tx.objectStore('k'));
-        tx.oncomplete = () => resolve(req.result);
-        tx.onerror = () => reject(tx.error);
+        tx.oncomplete = () => { db.close(); resolve(req.result); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
       };
     });
   const load = (name) => store('readonly', (s) => s.get(name));
   const save = (name, value) => store('readwrite', (s) => s.put(value, name));
 
   let key = null;
+  // Khóa mới tạo, chỉ giữ trong bộ nhớ cho tới khi server đã lưu bản bọc (commit). Lưu lên server lỗi
+  // thì bỏ: chưa có gì được mã hóa bằng nó, lần bấm sau tạo lại từ passkey đang chờ.
+  let staged = null;
   // Passkey đã tạo nhưng chưa lấy được khóa (đọc sẵn: lúc bấm không được chờ gì trước Face ID).
   let pending = null;
   load('pending').then((v) => { pending = v ?? null; }).catch(() => {});
@@ -68,19 +72,32 @@
   };
 
   // Passkey mới cho người chưa có khóa: sinh khóa dữ liệu, bọc, trả slot để lưu lên server.
+  // Chưa lưu khóa trên máy: đợi `commit()` sau khi server nhận slot.
   const fresh = async (credential, prf) => {
     const data = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
     const wrapped = new Uint8Array(await crypto.subtle.wrapKey('raw', data, await kek(prf), 'AES-KW'));
     // Bản giữ trên máy không xuất được.
-    const local = await crypto.subtle.importKey('raw', await crypto.subtle.exportKey('raw', data), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    await keep(local);
-    pending = null;
-    await save('pending', null);
+    staged = await crypto.subtle.importKey('raw', await crypto.subtle.exportKey('raw', data), 'AES-GCM', false, ['encrypt', 'decrypt']);
     return JSON.stringify({ credential, wrapped: b64(wrapped) });
   };
 
   window.capyVault = {
     ready: async () => !!(await dataKey()),
+
+    // Server đã lưu slot của khóa mới: giờ mới giữ khóa trên máy và bỏ passkey đang chờ.
+    commit: async () => {
+      if (!staged) return;
+      await keep(staged);
+      staged = null;
+      pending = null;
+      await save('pending', null);
+    },
+
+    // Server không nhận slot: bỏ khóa mới (chưa mã hóa gì bằng nó). Passkey đang chờ giữ lại để thử lại;
+    // nếu là 409 (máy khác đã tạo khóa) thì lần sau đi nhánh mở khóa có sẵn, passkey này không còn dùng.
+    discard: async () => {
+      staged = null;
+    },
 
     // slots: JSON `{user, slots:[{credential, wrapped}]}` từ GET /api/keys.
     // Trả JSON slot mới cần POST /api/keys (lần đầu), hoặc null khi chỉ mở khóa.
@@ -95,7 +112,8 @@
         await keep(k);
         return null;
       }
-      // Lần đầu: tạo passkey. Có máy chỉ trả PRF khi đăng nhập → hỏi Face ID lần hai;
+      // Lần đầu: tạo passkey (gọi ngay, không await gì trước để giữ cử chỉ người dùng trên iOS).
+      // Có máy chỉ trả PRF khi đăng nhập → hỏi Face ID lần hai;
       // nếu iOS chặn (mất cử chỉ người dùng) thì lần bấm sau dùng lại passkey đang chờ.
       if (!pending) {
         const cred = await navigator.credentials.create({
@@ -111,16 +129,18 @@
         const ext = cred.getClientExtensionResults().prf;
         if (ext && ext.enabled === false) throw new Error('unsupported');
         pending = b64(new Uint8Array(cred.rawId));
+        // Giữ id passkey tới khi server nhận khóa: lưu lỗi thì lần bấm sau dùng lại, không tạo passkey mới.
+        await save('pending', pending);
         const prf = prfOf(cred);
         if (prf) return fresh(pending, prf);
-        await save('pending', pending);
       }
       const { prf } = await assert([pending]);
       return fresh(pending, prf);
     },
 
-    // Mã hóa chuỗi (JSON khoản chi), gắn với id qua AAD để server không tráo bản mã giữa các dòng.
-    seal: async (text, aad) => {
+    // Mã hóa chuỗi (JSON khoản chi), gắn với id qua AAD (r:/p: tách khoản chi và ảnh) để server không tráo bản mã.
+    seal: async (text, id) => {
+      const aad = 'r:' + id;
       const iv = rand(12);
       const ct = new Uint8Array(
         await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(aad) }, await dataKey(), enc.encode(text)),
@@ -131,7 +151,8 @@
       return b64(out);
     },
 
-    open: async (data, aad) => {
+    open: async (data, id) => {
+      const aad = 'r:' + id;
       const bytes = unb64(data);
       const pt = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: enc.encode(aad) }, await dataKey(), bytes.subarray(12),
@@ -139,7 +160,8 @@
       return dec.decode(pt);
     },
 
-    sealBlob: async (blob, aad) => {
+    sealBlob: async (blob, id) => {
+      const aad = 'p:' + id;
       const iv = rand(12);
       const ct = await crypto.subtle.encrypt(
         { name: 'AES-GCM', iv, additionalData: enc.encode(aad) }, await dataKey(), await blob.arrayBuffer(),
@@ -147,7 +169,8 @@
       return new Blob([iv, ct], { type: 'application/octet-stream' });
     },
 
-    openBlob: async (blob, aad) => {
+    openBlob: async (blob, id) => {
+      const aad = 'p:' + id;
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const pt = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: enc.encode(aad) }, await dataKey(), bytes.subarray(12),

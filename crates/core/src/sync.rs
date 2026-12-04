@@ -65,9 +65,6 @@ pub const PAGE_SIZE: usize = 500;
 /// Bản mã một khoản chi (tối đa 50 món) vẫn nhỏ hơn nhiều mức này.
 pub const MAX_RECORD_DATA: usize = 64 * 1024;
 
-/// Số passkey tối đa mỗi người.
-pub const MAX_KEY_SLOTS: usize = 10;
-
 /// Ảnh sau khi nén ở client khoảng 200 KB (cộng 28 byte mã hóa); quá mức này coi như chưa nén.
 pub const MAX_PHOTO_BYTES: usize = 1024 * 1024;
 
