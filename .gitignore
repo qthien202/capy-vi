@@ -1,0 +1,7 @@
+target/
+crates/web/dist/
+crates/api/build/
+crates/api/.wrangler/
+.dev.vars
+node_modules/
+.DS_Store
