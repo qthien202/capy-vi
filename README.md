@@ -54,4 +54,5 @@ Access — kể cả trong lúc chưa cấu hình xong — đều bị trả 401
 Trên iPhone: mở link bằng Safari → Chia sẻ → **Thêm vào MH chính**, rồi mở app từ màn hình chính và
 đăng nhập một lần ngay trong app. App trên MH chính có cookie riêng, không dùng chung với Safari.
 Nên đặt **Session Duration** của Access dài (vd. 1 tháng) để ít phải đăng nhập lại. Khi hết phiên, tab
-Ngân sách hiện nút **Đăng nhập**. Trong lúc đó vẫn ghi chi tiêu offline bình thường và sẽ đồng bộ sau.
+Ngân sách hiện nút **Đăng nhập**. Nếu app bị iOS tắt hẳn rồi mở lại khi có mạng, trang đăng nhập hiện
+ngay lúc mở; khi offline thì app vẫn mở và ghi chi tiêu bình thường, đồng bộ sau khi đăng nhập lại.
