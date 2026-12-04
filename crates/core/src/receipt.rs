@@ -5,21 +5,38 @@ use crate::Item;
 use crate::expense::{MAX_AMOUNT, MAX_ITEM_NAME, MAX_ITEMS};
 
 /// Nhãn của dòng tổng: dòng có nhãn mà có số thì lấy dòng cuối cùng (tổng cuối nằm dưới cùng).
-const TOTAL: &[&str] = &["tổng", "tong", "total", "thanh toán", "thanh toan", "phải trả", "phai tra", "cộng", "cong tien"];
+const TOTAL: &[&str] = &[
+    "tổng", "tong", "total", "thanh toán", "thanh toan", "phải trả", "phai tra", "cần trả", "can tra", "cộng", "cong tien",
+];
 /// Luôn bỏ, kể cả khi có nhãn: tạm tính, tiền khách đưa, tiền thối.
 const NEVER: &[&str] = &[
     "tạm tính", "tam tinh", "subtotal", "sub total", "khách đưa", "khach dua", "tiền mặt", "tien mat",
-    "cash", "trả lại", "tra lai", "thối", "thoi lai", "change", "tổng đài", "tong dai", "hotline",
+    "cash", "trả lại", "tra lai", "thối", "thoi lai", "change", "tiền thừa", "tien thua", "trả khách", "tra khach",
+    "tổng đài", "tong dai", "hotline",
 ];
 /// Chỉ bỏ ở bước dự phòng (dòng không có nhãn tổng): giảm giá, thuế, số lượng.
-const NOT_FALLBACK: &[&str] = &["giảm", "giam gia", "discount", "số lượng", "so luong", "qty", "thuế", "vat", "tax"];
+const NOT_FALLBACK: &[&str] = &[
+    "giảm", "giam gia", "discount", "chiết khấu", "chiet khau", "khuyến mãi", "khuyen mai", "số lượng", "so luong",
+    "qty", "thuế", "vat", "tax",
+];
 
 /// Dòng thông tin hóa đơn (không phải món): mã số, ngày giờ, địa chỉ, tiêu đề cột.
 const META: &[&str] = &[
     "sđt", "sdt", "điện thoại", "dien thoai", "đt:", "dt:", "mst", "mã số", "ma so", "số hđ", "so hd",
-    "hóa đơn", "hoa don", "ngày", "ngay", "giờ", "bàn", "thu ngân", "thu ngan", "nhân viên", "nhan vien",
+    "hóa đơn", "hoa don", "ngày", "ngay", "giờ", "thu ngân", "thu ngan", "nhân viên", "nhan vien",
     "wifi", "địa chỉ", "dia chi", "đơn giá", "don gia", "thành tiền", "thanh tien",
 ];
+
+/// Dòng có chứa từ khóa như một cụm từ trọn vẹn ("cash" không khớp "cashew").
+fn has(line: &str, keys: &[&str]) -> bool {
+    keys.iter().any(|k| {
+        line.match_indices(k).any(|(i, _)| {
+            let before = line[..i].chars().next_back();
+            let after = line[i + k.len()..].chars().next();
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        })
+    })
+}
 
 /// Các món đã mua: dòng có tên và kết thúc bằng giá ("Trà sữa (L) 55.000", "Bia Tiger 2 150.000",
 /// "Coca x2 30.000"). Bỏ dòng tổng, giảm giá, thuế, tiền khách đưa và thông tin hóa đơn.
@@ -29,7 +46,7 @@ pub fn items(text: &str) -> Vec<Item> {
 
 fn item(line: &str) -> Option<Item> {
     let low = line.to_lowercase();
-    if [NEVER, TOTAL, NOT_FALLBACK, META].iter().any(|keys| keys.iter().any(|k| low.contains(k))) {
+    if [NEVER, TOTAL, NOT_FALLBACK, META].iter().any(|keys| has(&low, keys)) {
         return None;
     }
     // Đuôi dòng toàn số (số lượng, đơn giá, thành tiền), phần trước là tên món.
@@ -56,8 +73,7 @@ fn item(line: &str) -> Option<Item> {
 /// Số tiền phải trả: dòng "Tổng / Thanh toán" cuối cùng có số; không có thì lấy số lớn nhất được
 /// viết theo kiểu tiền (có dấu phân cách nghìn), bỏ qua dòng tiền khách đưa / tiền thối / giảm giá.
 pub fn total(text: &str) -> Option<i64> {
-    let lines: Vec<String> = text.lines().map(str::to_lowercase).filter(|l| !NEVER.iter().any(|k| l.contains(k))).collect();
-    let has = |l: &str, keys: &[&str]| keys.iter().any(|k| l.contains(k));
+    let lines: Vec<String> = text.lines().map(str::to_lowercase).filter(|l| !has(l, NEVER)).collect();
     // Trên dòng có nhãn: ưu tiên số viết kiểu tiền (125.000) hơn số trần (năm 2026, số điện thoại).
     let labelled: Vec<(i64, bool)> = lines.iter().filter(|l| has(l, TOTAL)).filter_map(|l| amounts(l).last().copied()).collect();
     if let Some(&(a, _)) = labelled.iter().rfind(|(_, grouped)| *grouped).or(labelled.last()) {
@@ -155,6 +171,17 @@ mod tests {
             it("Cơm gà", 2, 90_000),
         ]);
         assert_eq!(items("PHÚC LONG COFFEE\n123 Nguyễn Huệ, Q.1\nCảm ơn quý khách!"), vec![]);
+    }
+
+    #[test]
+    fn understands_pos_checkout_wording() {
+        let bill = "Cà phê sữa 2 58,000\nBạc xỉu 1 32,000\nTổng tiền hàng 90,000\nChiết khấu 10,000\nKhách cần trả 80,000\nTiền thừa 20,000";
+        assert_eq!(total(bill), Some(80_000));
+        let names: Vec<String> = items(bill).into_iter().map(|i| i.name).collect();
+        assert_eq!(names, ["Cà phê sữa", "Bạc xỉu"]);
+        // Từ khóa khớp nguyên từ, không cắt nhầm tên món
+        let names: Vec<String> = items("Bàn chải 25.000\nHạt điều cashew 120.000").into_iter().map(|i| i.name).collect();
+        assert_eq!(names, ["Bàn chải", "Hạt điều cashew"]);
     }
 
     #[test]

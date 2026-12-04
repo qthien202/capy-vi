@@ -43,6 +43,9 @@ pub fn Capture() -> impl IntoView {
     let ocr_lines = RwSignal::new(Vec::<String>::new());
     let bought = RwSignal::new(Vec::<Item>::new());
     let auto_amount = RwSignal::new(false);
+    // Ghi chú / danh sách món do OCR điền lần trước; chụp lại thì thay nếu người dùng chưa sửa.
+    let auto_note = StoredValue::new(None::<String>);
+    let auto_items = StoredValue::new(None::<Vec<Item>>);
     let scan_run = StoredValue::new(0u32);
     // Mỗi lần bật camera một số mới; stream về muộn của lượt cũ (đổi camera liên tục, đóng trang) bị tắt ngay.
     let camera_run = StoredValue::new(0u32);
@@ -103,6 +106,17 @@ pub fn Capture() -> impl IntoView {
         let run = scan_run.get_value();
         ocr_lines.set(Vec::new());
         reading.set(true);
+        // Ảnh mới: bỏ những gì OCR của ảnh cũ đã điền mà người dùng chưa đụng tới.
+        if auto_amount.get_untracked() {
+            amount.set(String::new());
+            auto_amount.set(false);
+        }
+        if auto_note.get_value().is_some_and(|n| note.with_untracked(|cur| *cur == n)) {
+            note.set(String::new());
+        }
+        if auto_items.get_value().is_some_and(|v| bought.with_untracked(|cur| *cur == v)) {
+            bought.set(Vec::new());
+        }
         spawn_local(async move {
             let text = ocr::read(&blob).await;
             if scan_run.try_get_value() != Some(run) {
@@ -121,9 +135,12 @@ pub fn Capture() -> impl IntoView {
             }
             if note.with_untracked(String::is_empty) && !found.is_empty() {
                 let names: Vec<&str> = found.iter().map(|i| i.name.as_str()).collect();
-                note.set(names.join(", ").chars().take(MAX_NOTE).collect());
+                let filled: String = names.join(", ").chars().take(MAX_NOTE).collect();
+                auto_note.set_value(Some(filled.clone()));
+                note.set(filled);
             }
             if bought.with_untracked(Vec::is_empty) {
+                auto_items.set_value(Some(found.clone()));
                 bought.set(found);
             }
             // Bỏ dòng rác (ảnh không có chữ thì OCR hay đọc ra vài ký tự lẻ).

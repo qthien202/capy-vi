@@ -25,15 +25,15 @@ pub fn ItemsEditor(items: RwSignal<Vec<Item>>) -> impl IntoView {
             <ul>
                 {move || items.get().into_iter().enumerate().map(|(i, it)| view! {
                     <li>
-                        <input class="item-name" type="text" aria-label="Tên món" maxlength=MAX_ITEM_NAME.to_string()
+                        <input class="item-name" type="text" aria-label=format!("Tên món {}", i + 1) maxlength=MAX_ITEM_NAME.to_string()
                             placeholder="Tên món" prop:value=it.name
                             on:change=move |ev| { let v = event_target_value(&ev); set(i, Box::new(move |it| it.name = v.trim().to_string())) } />
-                        <input class="item-qty num" inputmode="numeric" aria-label="Số lượng" prop:value=format!("×{}", it.qty)
+                        <input class="item-qty num" inputmode="numeric" aria-label=format!("Số lượng món {}", i + 1) prop:value=format!("×{}", it.qty)
                             on:change=move |ev| { let q = money::parse(&event_target_value(&ev)).clamp(1, 9999) as u32; set(i, Box::new(move |it| it.qty = q)) } />
-                        <input class="item-price num" inputmode="numeric" aria-label="Thành tiền" placeholder="0"
+                        <input class="item-price num" inputmode="numeric" aria-label=format!("Thành tiền món {}", i + 1) placeholder="0"
                             prop:value=money::group(it.price)
                             on:change=move |ev| { let p = money::parse(&event_target_value(&ev)).min(MAX_AMOUNT); set(i, Box::new(move |it| it.price = p)) } />
-                        <button class="item-del press" type="button" aria-label="Xóa món"
+                        <button class="item-del press" type="button" aria-label=format!("Xóa món {}", i + 1)
                             on:click=move |_| items.update(|v| { v.remove(i); })>
                             <Icon name="close" />
                         </button>
