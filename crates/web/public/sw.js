@@ -21,19 +21,29 @@ self.addEventListener('fetch', (e) => {
 });
 
 async function fromNetwork(req) {
+  let res;
   try {
-    const res = await fetch(req);
-    (await caches.open(CACHE)).put('/', res.clone());
-    return res;
+    res = await fetch(req);
   } catch {
     return (await caches.match('/')) ?? Response.error();
   }
+  // Chỉ lưu vỏ app thật: không lưu trang lỗi 5xx/404 hay chuyển hướng đăng nhập của Access.
+  if (res.ok && res.type === 'basic') {
+    const html = await res.clone().text();
+    const old = await caches.match('/');
+    // HTML đổi = bản build mới (tên file hash mới) → xóa file cũ để cache không phình qua mỗi lần deploy.
+    if (!old || (await old.text()) !== html) {
+      await caches.delete(CACHE);
+      await (await caches.open(CACHE)).put('/', res.clone());
+    }
+  }
+  return res;
 }
 
 async function fromCache(req) {
   const hit = await caches.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) (await caches.open(CACHE)).put(req, res.clone());
+  if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());
   return res;
 }

@@ -58,14 +58,16 @@ pub fn trigger(state: AppState) {
 }
 
 async fn run(state: AppState) -> Result<(), Error> {
-    push_photos().await?;
     loop {
+        // Ảnh trước khoản chi, mỗi vòng: máy khác kéo khoản chi về là có ảnh để tải.
+        push_photos().await?;
         let ids = db::outbox().await?;
         let mut changes = Vec::new();
         for id in ids.iter().take(MAX_CHANGES) {
             match db::expense(id).await? {
-                Some(e) => changes.push(e),
-                None => db::outbox_done(id).await?,
+                Some(e) if e.is_valid() => changes.push(e),
+                // Mất hoặc không hợp lệ: server sẽ không nhận, giữ lại chỉ làm kẹt hàng chờ.
+                _ => db::outbox_done(id).await?,
             }
         }
 
@@ -76,18 +78,12 @@ async fn run(state: AppState) -> Result<(), Error> {
         let res: SyncResponse =
             serde_json::from_str(&text.as_string().unwrap_or_default()).map_err(|e| e.to_string())?;
 
-        // Bỏ khỏi hàng chờ, trừ khi người dùng vừa sửa tiếp trong lúc đang gửi.
         for sent in &changes {
-            if db::expense(&sent.id).await?.is_some_and(|cur| cur.updated_at == sent.updated_at) {
-                db::outbox_done(&sent.id).await?;
-            }
+            db::ack_sent(sent).await?;
         }
-        // Nhận bản từ máy khác nếu không cũ hơn bản đang có.
         let pulled = res.changes.len();
         for incoming in res.changes {
-            let local = db::expense(&incoming.id).await?;
-            if local.is_none_or(|l| !l.newer_than(&incoming)) {
-                db::save_expense(&incoming, false).await?;
+            if db::merge_incoming(&incoming).await? {
                 state.put_local(incoming);
             }
         }

@@ -44,16 +44,24 @@ impl AppState {
         expect_context()
     }
 
-    /// Cập nhật bản sao trong bộ nhớ (đã ghi IndexedDB ở nơi gọi).
+    /// Cập nhật bản sao trong bộ nhớ (đã ghi IndexedDB ở nơi gọi). Bản cũ hơn không đè bản mới.
     pub fn put_local(&self, e: Expense) {
         self.expenses.update(|v| match v.iter_mut().find(|x| x.id == e.id) {
-            Some(slot) => *slot = e,
+            Some(slot) if !slot.newer_than(&e) => *slot = e,
+            Some(_) => {}
             None => v.push(e),
         });
     }
 
     /// Người dùng thêm/sửa/xóa: ghi máy trước, rồi đồng bộ nền.
-    pub async fn save(&self, e: Expense) -> db::Res<()> {
+    pub async fn save(&self, mut e: Expense) -> db::Res<()> {
+        if !e.is_valid() {
+            return Err("Khoản chi không hợp lệ".into());
+        }
+        // Đồng hồ máy chạy chậm vẫn phải thắng bản đang có, nếu không server sẽ lặng lẽ bỏ qua.
+        if let Some(prev) = self.expenses.with_untracked(|v| v.iter().find(|x| x.id == e.id).map(|x| x.updated_at)) {
+            e.updated_at = e.updated_at.max(prev + 1);
+        }
         db::save_expense(&e, true).await?;
         self.put_local(e);
         sync::trigger(*self);
