@@ -10,7 +10,7 @@ use web_sys::{Blob, MediaStream};
 
 use crate::components::{Icon, ItemsEditor};
 use crate::state::AppState;
-use crate::{camera, ocr, time};
+use crate::{camera, db, ocr, time};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Step {
@@ -194,9 +194,9 @@ pub fn Capture() -> impl IntoView {
         }
         let blob = shot.get_value();
         let now = time::now();
-        let photo_id = blob.as_ref().map(|_| new_id());
+        let photo_id = blob.as_ref().map(|_| db::new_id());
         let e = Expense {
-            id: new_id(),
+            id: db::new_id(),
             amount: value,
             category: category.get_untracked(),
             note: note.get_untracked().trim().to_string(),
@@ -209,7 +209,7 @@ pub fn Capture() -> impl IntoView {
         saving.set(true);
         spawn_local(async move {
             if let (Some(id), Some(b)) = (&photo_id, &blob) {
-                let _ = crate::db::save_photo(id, b).await;
+                let _ = db::save_photo(id, b).await;
             }
             if state.save(e.clone()).await.is_ok() {
                 saved.set(Some(e));
@@ -393,11 +393,6 @@ pub fn Capture() -> impl IntoView {
             </section>
         </div>
     }
-}
-
-/// UUID v4 từ `crypto.randomUUID()` (có trên mọi iOS Safari hỗ trợ PWA, cần HTTPS hoặc localhost).
-fn new_id() -> String {
-    window().crypto().expect("crypto").random_uuid()
 }
 
 fn event_target<T: JsCast>(ev: &leptos::ev::Event) -> T {

@@ -47,3 +47,9 @@
 .items-view .item-name { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
 .items-view .item-qty { font-weight: 800; color: var(--muted); }
 .items-view .item-price { font-weight: 800; }
+
+/* Đổi ảnh khi sửa: hai nút nổi trên ảnh */
+.photo-edit { position: relative; }
+.photo-actions { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 8px; }
+.photo-actions .pill { min-height: 44px; padding: 0 14px; cursor: pointer; }
+.photo-actions .i { width: 18px; height: 18px; }

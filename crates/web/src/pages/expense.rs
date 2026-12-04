@@ -9,7 +9,15 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 
 use crate::components::{Icon, ItemsEditor, ItemsList, PhotoImg};
 use crate::state::AppState;
-use crate::time;
+use crate::{camera, db, time};
+
+/// Ảnh trong bản nháp: giữ ảnh cũ, ảnh mới (object URL để xem trước), hoặc bỏ ảnh.
+#[derive(Clone, PartialEq)]
+enum PhotoEdit {
+    Keep,
+    New(String),
+    Remove,
+}
 
 #[component]
 pub fn ExpenseDetail() -> impl IntoView {
@@ -29,6 +37,8 @@ pub fn ExpenseDetail() -> impl IntoView {
     let note = RwSignal::new(String::new());
     let when = RwSignal::new(String::new());
     let bought = RwSignal::new(Vec::<Item>::new());
+    let photo_edit = RwSignal::new(PhotoEdit::Keep);
+    let new_blob = StoredValue::new_local(None::<web_sys::Blob>);
     let saving = RwSignal::new(false);
 
     let start_edit = move |_| {
@@ -38,6 +48,8 @@ pub fn ExpenseDetail() -> impl IntoView {
         note.set(e.note);
         when.set(time::to_input(e.spent_at));
         bought.set(e.items);
+        photo_edit.set(PhotoEdit::Keep);
+        new_blob.set_value(None);
         editing.set(true);
     };
 
@@ -57,8 +69,23 @@ pub fn ExpenseDetail() -> impl IntoView {
         }
         e.items = bought.get_untracked().into_iter().filter(|i| !i.name.is_empty() || i.price > 0).collect();
         e.updated_at = time::now();
+        let photo = photo_edit.get_untracked();
+        let blob = new_blob.get_value();
         saving.set(true);
         spawn_local(async move {
+            // ponytail: ảnh cũ vẫn nằm trên máy và server (không ai tham chiếu nữa); dọn khi tốn chỗ.
+            match (photo, blob) {
+                (PhotoEdit::New(_), Some(b)) => {
+                    let id = db::new_id();
+                    if db::save_photo(&id, &b).await.is_err() {
+                        saving.set(false);
+                        return;
+                    }
+                    e.photo_id = Some(id);
+                }
+                (PhotoEdit::Remove, _) => e.photo_id = None,
+                _ => {}
+            }
             if state.save(e).await.is_ok() {
                 editing.set(false);
             }
@@ -120,7 +147,7 @@ pub fn ExpenseDetail() -> impl IntoView {
                         <p>"Không tìm thấy khoản chi này."</p>
                     </div>
                 }.into_any(),
-                Some(e) if editing.get() => edit_form(e, Draft { amount, category, note, when, bought }, saving, save_edit).into_any(),
+                Some(e) if editing.get() => edit_form(e, Draft { amount, category, note, when, bought, photo_edit, new_blob }, saving, save_edit).into_any(),
                 Some(e) => view_mode(e, remove.clone()).into_any(),
             }}
         </div>
@@ -177,13 +204,59 @@ struct Draft {
     note: RwSignal<String>,
     when: RwSignal<String>,
     bought: RwSignal<Vec<Item>>,
+    photo_edit: RwSignal<PhotoEdit>,
+    new_blob: StoredValue<Option<web_sys::Blob>, LocalStorage>,
+}
+
+/// Ảnh khi sửa: xem trước + "Đổi ảnh" (iOS cho chọn chụp mới hoặc thư viện) + "Bỏ ảnh".
+fn photo_editor(key: &'static str, old: Option<String>, edit: RwSignal<PhotoEdit>, blob: StoredValue<Option<web_sys::Blob>, LocalStorage>) -> impl IntoView {
+    let set_url = move |next: PhotoEdit| {
+        if let PhotoEdit::New(url) = edit.get_untracked() {
+            let _ = web_sys::Url::revoke_object_url(&url);
+        }
+        edit.set(next);
+    };
+    let picked = move |ev: leptos::ev::Event| {
+        let input: web_sys::HtmlInputElement = event_target(&ev);
+        let Some(file) = input.files().and_then(|f| f.get(0)) else { return };
+        input.set_value("");
+        spawn_local(async move {
+            let Ok(b) = camera::from_file(&file).await else { return };
+            let Ok(url) = web_sys::Url::create_object_url_with_blob(&b) else { return };
+            blob.set_value(Some(b));
+            set_url(PhotoEdit::New(url));
+        });
+    };
+    let had_photo = old.is_some();
+    let has_photo = move || match edit.get() { PhotoEdit::Keep => had_photo, PhotoEdit::New(_) => true, PhotoEdit::Remove => false };
+    let tile = move || view! { <div class="photo" style=format!("--c:var(--{key})")><Icon name=key class="" /></div> };
+    view! {
+        <figure class="detail-photo toy compact photo-edit">
+            {move || match (edit.get(), old.clone()) {
+                (PhotoEdit::New(url), _) => view! { <img class="photo" src=url alt="Ảnh mới" /> }.into_any(),
+                (PhotoEdit::Keep, Some(id)) => view! { <PhotoImg id /> }.into_any(),
+                _ => tile().into_any(),
+            }}
+            <div class="photo-actions">
+                <label class="pill press">
+                    <input class="sr-only" type="file" accept="image/*" on:change=picked />
+                    <Icon name="camera" />{move || if has_photo() { "Đổi ảnh" } else { "Thêm ảnh" }}
+                </label>
+                {move || has_photo().then(|| view! {
+                    <button class="pill press" type="button" on:click=move |_| { blob.set_value(None); set_url(PhotoEdit::Remove) }>
+                        <Icon name="close" />"Bỏ ảnh"
+                    </button>
+                })}
+            </div>
+        </figure>
+    }
 }
 
 /// Cùng kiểu ô nhập với màn thêm chi tiêu (CSS trong capture.css).
 fn edit_form(e: Expense, d: Draft, saving: RwSignal<bool>, save: impl Fn(leptos::ev::MouseEvent) + 'static) -> impl IntoView {
-    let Draft { amount, category, note, when, bought } = d;
+    let Draft { amount, category, note, when, bought, photo_edit, new_blob } = d;
     view! {
-        {photo(e.category.key(), e.photo_id.clone(), true)}
+        {photo_editor(e.category.key(), e.photo_id.clone(), photo_edit, new_blob)}
         <div class="amount toy">
             <label for="edit-amount">"Số tiền"</label>
             <div class="amount-row">
