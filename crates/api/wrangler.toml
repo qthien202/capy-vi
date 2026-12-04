@@ -2,10 +2,16 @@ name = "capy-vi"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-11-01"
 
+# Không có URL công khai: app và /api/* đi qua Cloudflare Pages (crates/web, capy-vi.pages.dev)
+# bằng service binding. Tắt workers.dev để không lộ <worker>.<subdomain-tài-khoản>.workers.dev.
+workers_dev = false
+preview_urls = false
+
 [build]
 command = "worker-build --release"
 
-# File tĩnh của app (crates/web build ra dist/). Worker chỉ chạy cho /api/*.
+# File tĩnh của app (crates/web build ra dist/) — chỉ dùng khi chạy local bằng `wrangler dev`;
+# production phục vụ qua Pages. Worker chỉ chạy cho /api/*.
 [assets]
 directory = "../web/dist"
 not_found_handling = "single-page-application"
