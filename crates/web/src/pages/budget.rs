@@ -1,5 +1,7 @@
-use capy_core::money;
+use capy_core::{id, money};
+use leptos::html;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
 use crate::components::BudgetPicker;
 use crate::state::{AppState, SyncStatus};
@@ -26,6 +28,8 @@ pub fn Budget() -> impl IntoView {
             <h1>"Ngân sách"</h1>
         </header>
 
+        {(!prefs::username().is_empty()).then(|| view! { <Account /> })}
+
         <section class="setting toy rise" style="--d:80ms" aria-labelledby="daily">
             <h2 id="daily">"Mỗi ngày tiêu tối đa"</h2>
             <BudgetPicker
@@ -40,7 +44,6 @@ pub fn Budget() -> impl IntoView {
 
         <section class="setting toy rise" style="--d:140ms" aria-labelledby="sync">
             <h2 id="sync">"Đồng bộ"</h2>
-            {(!prefs::username().is_empty()).then(|| view! { <p class="account">"Tài khoản: " <b>{prefs::username()}</b></p> })}
             <div class="sync-row" aria-live="polite">
                 <span class="dot" style=move || format!("--c:{}", status().0)></span>
                 <p>{move || status().1}</p>
@@ -59,6 +62,103 @@ pub fn Budget() -> impl IntoView {
         <Show when=move || { taps.get() >= 5 }>
             <pre class="diag">{viewport_diag()}</pre>
         </Show>
+    }
+}
+
+/// Tài khoản: avatar (chạm để đổi), tên đăng nhập, đăng xuất.
+#[component]
+fn Account() -> impl IntoView {
+    let state = AppState::get();
+    let avatar = RwSignal::new(prefs::avatar());
+    let note = RwSignal::new(String::new());
+    let leaving = RwSignal::new(false);
+    let unsynced = RwSignal::new(0usize);
+    spawn_local(async move { unsynced.set(sync::unsynced().await) });
+
+    let sheet = NodeRef::<html::Dialog>::new();
+    let open = move |_| {
+        if let Some(d) = sheet.get() {
+            let _ = d.show_modal();
+        }
+    };
+    let close = move || {
+        if let Some(d) = sheet.get() {
+            d.close();
+        }
+    };
+    // Đổi ngay trên màn hình, server không nhận thì trả lại avatar cũ.
+    let pick = move |n: u8| {
+        close();
+        let old = avatar.get_untracked();
+        if n == old {
+            return;
+        }
+        avatar.set(n);
+        note.set(String::new());
+        spawn_local(async move {
+            if let Err(m) = sync::set_avatar(n).await {
+                avatar.set(old);
+                note.set(m);
+            }
+        });
+    };
+    let sign_out = move |_| {
+        let warn = match unsynced.get_untracked() {
+            0 => String::new(),
+            n => format!("\n\nCòn {n} mục chưa đồng bộ sẽ bị mất."),
+        };
+        let ok = window()
+            .confirm_with_message(&format!("Đăng xuất khỏi Capy Ví?\nDữ liệu trên máy này sẽ được xóa; đăng nhập lại để tải về.{warn}"))
+            .unwrap_or(false);
+        if !ok {
+            return;
+        }
+        leaving.set(true);
+        note.set(String::new());
+        spawn_local(async move {
+            if let Err(m) = sync::sign_out().await {
+                leaving.set(false);
+                note.set(m);
+            }
+        });
+    };
+
+    view! {
+        <section class="setting toy rise account-card" style="--d:40ms" aria-labelledby="account">
+            <div class="account-row">
+                <button class="avatar-btn press" type="button" on:click=open aria-label="Đổi avatar">
+                    <img src=move || format!("/img/avatars/{}.svg", avatar.get()) alt="" width="64" height="64" />
+                    <span class="avatar-edit" aria-hidden="true">"✎"</span>
+                </button>
+                <div class="account-name">
+                    <h2 id="account">{prefs::username()}</h2>
+                    <p class="muted">"Tài khoản Capy Ví"</p>
+                </div>
+            </div>
+            <p class="account-note" role="status" aria-live="polite">{move || note.get()}</p>
+            <button class="btn light press signout" type="button"
+                prop:disabled=move || leaving.get() || state.sync.get() == SyncStatus::Syncing
+                on:click=sign_out>
+                {move || if leaving.get() { "Đang đăng xuất…" } else { "Đăng xuất" }}
+            </button>
+
+            <dialog class="sheet" node_ref=sheet aria-labelledby="avatar-title"
+                on:click=move |ev| if ev.target() == ev.current_target() { close() }>
+                <div class="sheet-body">
+                    <span class="grabber" aria-hidden="true"></span>
+                    <h2 id="avatar-title">"Chọn avatar"</h2>
+                    <div class="avatar-grid">
+                        {(0..id::AVATARS).map(|n| view! {
+                            <button type="button" class="avatar-pick press" aria-label=format!("Avatar {}", n + 1)
+                                aria-pressed=move || (avatar.get() == n).to_string()
+                                on:click=move |_| pick(n)>
+                                <img src=format!("/img/avatars/{n}.svg") alt="" width="72" height="72" />
+                            </button>
+                        }).collect_view()}
+                    </div>
+                </div>
+            </dialog>
+        </section>
     }
 }
 

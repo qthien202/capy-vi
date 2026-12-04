@@ -4,6 +4,7 @@
 //! - `POST /api/auth/register`: tạo tài khoản mới từ passkey vừa tạo (tối đa `MAX_USERS` tài khoản).
 //! - `POST /api/auth/login`: kiểm chữ ký ES256 của passkey bằng khóa công khai đã lưu.
 //! - `POST /api/auth/logout`.
+//! - `POST /api/auth/avatar` `{avatar}`: đổi avatar.
 //!
 //! Phiên: token ngẫu nhiên trong cookie HttpOnly; D1 chỉ giữ SHA-256 của token.
 
@@ -264,12 +265,13 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     // Luôn là tài khoản mới, có trần tổng số tài khoản (chốt an toàn cho gói free).
     // Đầy thì cả lệnh không ghi gì (credential chỉ được thêm khi user vừa được tạo).
     let max = var_u32(&ctx, "MAX_USERS", 120) as f64;
+    let avatar = id::default_avatar(&name);
     let user = random_uuid()?;
     let t = now() as f64;
     let results = db
         .batch(vec![
-            db.prepare("INSERT INTO users (id, created_at, name) SELECT ?1, ?2, ?4 WHERE (SELECT COUNT(*) FROM users) < ?3")
-                .bind(&[user.as_str().into(), t.into(), max.into(), name.as_str().into()])?,
+            db.prepare("INSERT INTO users (id, created_at, name, avatar) SELECT ?1, ?2, ?4, ?5 WHERE (SELECT COUNT(*) FROM users) < ?3")
+                .bind(&[user.as_str().into(), t.into(), max.into(), name.as_str().into(), avatar.into()])?,
             db.prepare(
                 "INSERT OR IGNORE INTO credentials (id, user_id, public_key, sign_count, created_at)
                  SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)",
@@ -290,7 +292,7 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     if changes(1) != Some(1) {
         return Response::error("Passkey này đã được đăng ký", 409);
     }
-    start_session(&db, &user, Some(&name)).await
+    start_session(&db, &user, Some(&name), avatar).await
 }
 
 #[derive(Deserialize)]
@@ -321,12 +323,13 @@ pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> 
     struct Cred {
         user_id: String,
         name: Option<String>,
+        avatar: u8,
         public_key: String,
         sign_count: f64,
     }
     let cred: Option<Cred> = db
         .prepare(
-            "SELECT c.user_id, u.name, c.public_key, c.sign_count
+            "SELECT c.user_id, u.name, u.avatar, c.public_key, c.sign_count
              FROM credentials c JOIN users u ON u.id = c.user_id WHERE c.id = ?1",
         )
         .bind(&[body.id.as_str().into()])?
@@ -377,7 +380,31 @@ pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> 
         .bind(&[body.id.as_str().into(), (auth.sign_count as f64).into()])?
         .run()
         .await?;
-    start_session(&db, &cred.user_id, cred.name.as_deref()).await
+    start_session(&db, &cred.user_id, cred.name.as_deref(), cred.avatar).await
+}
+
+/// `POST /api/auth/avatar` `{avatar}`: đổi avatar (số trong bộ có sẵn). Tối đa 20 lần/ngày (mỗi lần 2 dòng ghi D1).
+pub async fn set_avatar(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let user = match user(&req, &ctx).await {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    #[derive(Deserialize)]
+    struct Body {
+        avatar: u8,
+    }
+    let Ok(Body { avatar }) = req.json().await else {
+        return Response::error("Avatar không hợp lệ", 422);
+    };
+    if avatar >= id::AVATARS {
+        return Response::error("Avatar không hợp lệ", 422);
+    }
+    let db = ctx.d1("DB")?;
+    if !take_quota(&db, &format!("avatar:{user}"), 20, 1).await? {
+        return Response::error("Hôm nay đã đổi avatar nhiều lần, thử lại ngày mai", 403);
+    }
+    db.prepare("UPDATE users SET avatar = ?2 WHERE id = ?1").bind(&[user.as_str().into(), avatar.into()])?.run().await?;
+    Response::empty().map(|r| r.with_status(204))
 }
 
 pub async fn logout(req: Request, ctx: RouteContext<()>) -> Result<Response> {
@@ -416,7 +443,7 @@ async fn rp_id_hash(req: &Request) -> Result<[u8; 32]> {
     h.try_into().map_err(|_| "sha256".into())
 }
 
-async fn start_session(db: &D1Database, user: &str, name: Option<&str>) -> Result<Response> {
+async fn start_session(db: &D1Database, user: &str, name: Option<&str>, avatar: u8) -> Result<Response> {
     let token = b64url_encode(&random(32)?);
     let t = now() as f64;
     let yesterday = today() - 1.0;
@@ -428,7 +455,7 @@ async fn start_session(db: &D1Database, user: &str, name: Option<&str>) -> Resul
             .bind(&[hash_token(&token).await?.into(), user.into(), (t + SESSION_MS as f64).into()])?,
     ])
     .await?;
-    let mut resp = Response::from_json(&serde_json::json!({ "user": user, "name": name }))?;
+    let mut resp = Response::from_json(&serde_json::json!({ "user": user, "name": name, "avatar": avatar }))?;
     resp.headers_mut().set(
         "Set-Cookie",
         &format!("{COOKIE}={token}; Path=/api; Max-Age={}; HttpOnly; Secure; SameSite=Strict", SESSION_MS / 1000),

@@ -94,6 +94,12 @@
       staged = null;
     },
 
+    // Đăng xuất: bỏ khóa dữ liệu khỏi máy này.
+    wipe: async () => {
+      key = staged = last = null;
+      await store('readwrite', (s) => s.clear());
+    },
+
     // Tạo tài khoản: passkey mới (Face ID / vân tay). Trả JSON gửi POST /api/auth/register.
     // Gọi ngay trong cử chỉ bấm, không await gì trước (Safari iOS).
     signUp: async (challenge, name) => {

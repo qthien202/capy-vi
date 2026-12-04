@@ -8,6 +8,14 @@ pub fn is_valid(id: &str) -> bool {
         })
 }
 
+/// Số avatar trong bộ có sẵn (`/img/avatars/0.svg` … `7.svg`).
+pub const AVATARS: u8 = 8;
+
+/// Avatar mặc định của tài khoản mới: theo tên, để mỗi người một con khác nhau.
+pub fn default_avatar(name: &str) -> u8 {
+    (name.bytes().map(u32::from).sum::<u32>() % u32::from(AVATARS)) as u8
+}
+
 /// Tên đăng nhập: bỏ khoảng trắng hai đầu, chữ thường; 3–24 ký tự a-z 0-9 . _ (dễ gõ, không nhầm).
 pub fn username(raw: &str) -> Option<String> {
     let name = raw.trim().to_lowercase();
@@ -27,6 +35,7 @@ mod tests {
         assert_eq!(username("thiện"), None);
         assert_eq!(username("a b c"), None);
         assert_eq!(username(&"x".repeat(25)), None);
+        assert!((0..100).all(|i| default_avatar(&format!("u{i}")) < AVATARS));
     }
 
     #[test]

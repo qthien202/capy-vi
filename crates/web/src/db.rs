@@ -168,3 +168,15 @@ pub async fn photo_outbox() -> Res<Vec<String>> {
 pub async fn photo_outbox_done(id: &str) -> Res<()> {
     remove(PHOTO_OUTBOX, id).await
 }
+
+/// Đăng xuất: xóa mọi dữ liệu của tài khoản trên máy này.
+pub async fn wipe() -> Res<()> {
+    let stores = [EXPENSES, PHOTOS, OUTBOX, PHOTO_OUTBOX];
+    let db = db().await?;
+    let tx = db.transaction(&stores, TransactionMode::ReadWrite).map_err(err)?;
+    for store in stores {
+        tx.store(store).map_err(err)?.clear().await.map_err(err)?;
+    }
+    tx.done().await.map_err(err)?;
+    Ok(())
+}
