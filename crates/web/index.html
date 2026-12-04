@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Capy Ví</title>
   <meta name="description" content="Ghi chi tiêu bằng ảnh, nhẹ nhàng mỗi ngày.">
 
@@ -52,6 +52,29 @@
   <link data-trunk rel="copy-file" href="public/vault.js">
   <script src="/vault.js"></script>
   <link data-trunk rel="rust" data-wasm-opt="z">
+  <script>
+    // App trên màn hình chính: iOS 26 có lúc báo viewport thiếu đúng chiều cao status bar (~59px) khi
+    // dùng status bar trong suốt → tab bar nổi lên. App rộng bằng màn hình (iPhone) thì luôn chiếm trọn
+    // màn hình → lấy chiều cao theo screen (bàn phím mở cũng không co app). Cửa sổ hẹp hơn (iPad chia
+    // đôi, Stage Manager) thì tin innerHeight.
+    (() => {
+      const fit = () => {
+        const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+        const [w, h] = matchMedia('(orientation: landscape)').matches ? [b, a] : [a, b];
+        const full = Math.abs(innerWidth - w) < 2;
+        document.documentElement.style.setProperty('--app-h', (full ? h : innerHeight) + 'px');
+      };
+      if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+        fit();
+        addEventListener('resize', fit);
+      }
+      // Safari iOS bỏ qua maximum-scale / touch-action cho pinch-zoom: chặn cử chỉ zoom trực tiếp.
+      const stop = (e) => e.preventDefault();
+      document.addEventListener('gesturestart', stop);
+      document.addEventListener('gesturechange', stop);
+      document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    })();
+  </script>
 </head>
 <body>
   <!-- Splash: hiện ngay khi HTML tải, app Rust ẩn nó khi đã sẵn sàng (src/splash.rs) -->
