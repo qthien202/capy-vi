@@ -4,7 +4,7 @@ use leptos_router::hooks::{use_location, use_navigate};
 use leptos_router::path;
 
 use crate::components::TabBar;
-use crate::pages::{Budget, Capture, ExpenseDetail, History, Onboarding, Stats, Today};
+use crate::pages::{Budget, Capture, ExpenseDetail, Feed, History, Onboarding, Stats, Today};
 use crate::state::AppState;
 use crate::{prefs, sync, time};
 
@@ -83,6 +83,7 @@ fn Shell() -> impl IntoView {
                 <Route path=path!("/") view=Today />
                 <Route path=path!("/capture") view=Capture />
                 <Route path=path!("/expense/:id") view=ExpenseDetail />
+                <Route path=path!("/feed") view=Feed />
                 <Route path=path!("/history") view=History />
                 <Route path=path!("/stats") view=Stats />
                 <Route path=path!("/budget") view=Budget />

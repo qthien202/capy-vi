@@ -91,7 +91,7 @@ pub fn Onboarding() -> impl IntoView {
                         </div>
                     </div>
                     <h1>"Nhìn lại cả tháng bằng ảnh"</h1>
-                    <p>"Lịch ảnh và thống kê cho bạn thấy tiền đi đâu — không cần mở Excel."</p>
+                    <p>"Feed ảnh và thống kê cho bạn thấy tiền đi đâu — không cần mở Excel."</p>
                 </section>
 
                 <section class="slide" class:on=on(3) aria-label="Trang 4/4">

@@ -5,6 +5,7 @@ use capy_core::Expense;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::pages::FeedFilter;
 use crate::{db, prefs, sync};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +23,8 @@ pub struct AppState {
     pub expenses: RwSignal<Vec<Expense>>,
     pub budget: RwSignal<i64>,
     pub sync: RwSignal<SyncStatus>,
+    /// Bộ lọc của Feed, giữ khi đổi tab.
+    pub feed: RwSignal<FeedFilter>,
 }
 
 impl AppState {
@@ -30,6 +33,7 @@ impl AppState {
             expenses: RwSignal::new(Vec::new()),
             budget: RwSignal::new(prefs::daily_budget()),
             sync: RwSignal::new(SyncStatus::Idle),
+            feed: RwSignal::new(FeedFilter::default()),
         };
         provide_context(state);
         spawn_local(async move {
