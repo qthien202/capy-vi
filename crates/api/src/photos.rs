@@ -4,7 +4,7 @@ use worker::{Headers, Request, Response, Result, RouteContext};
 
 use crate::auth;
 
-/// Khóa KV tách theo người dùng: `<email>/<uuid>.jpg`. Id đã được kiểm tra là UUID.
+/// Khóa KV tách theo người dùng: `<id tài khoản>/<uuid>.jpg`. Id đã được kiểm tra là UUID.
 /// Nội dung là ảnh JPEG đã mã hóa ở client: server không đọc được, chỉ giới hạn kích thước.
 fn key(user: &str, ctx: &RouteContext<()>) -> std::result::Result<String, Result<Response>> {
     match ctx.param("id") {
@@ -14,13 +14,18 @@ fn key(user: &str, ctx: &RouteContext<()>) -> std::result::Result<String, Result
 }
 
 pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
-    let key = match auth::user(&req, &ctx).await.and_then(|u| key(&u, &ctx)) {
+    let (user, key) = match auth::user(&req, &ctx).await.and_then(|u| key(&u, &ctx).map(|k| (u, k))) {
         Ok(k) => k,
         Err(resp) => return resp,
     };
     let bytes = req.bytes().await?;
     if bytes.len() > MAX_PHOTO_BYTES {
         return Response::error("Ảnh quá lớn — hãy nén trước khi tải lên", 413);
+    }
+    // KV free chỉ có 1.000 lượt ghi/ngày cho mọi người: chia phần, không ai dùng hết một mình.
+    let max = ctx.var("PHOTOS_PER_DAY").ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(30);
+    if !auth::take_quota(&ctx.d1("DB")?, &format!("photo:{user}"), max).await? {
+        return Response::error("Hôm nay đã tải đủ ảnh, ảnh còn lại sẽ gửi vào ngày mai", 429);
     }
 
     // ponytail: Workers KV (free 1 GB, 1.000 lần ghi/ngày, không cần thẻ) thay R2; ảnh không đổi

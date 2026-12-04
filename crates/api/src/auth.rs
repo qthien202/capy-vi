@@ -23,13 +23,51 @@ fn now() -> i64 {
     Date::now().as_millis() as i64
 }
 
-/// Id tài khoản của phiên hiện tại, hoặc response 401.
+/// Id tài khoản của phiên hiện tại, hoặc response 401 (429 khi gọi quá dồn dập).
 pub async fn user(req: &Request, ctx: &RouteContext<()>) -> std::result::Result<String, Result<Response>> {
-    match session_user(req, &ctx.d1("DB").map_err(Err)?).await {
-        Ok(Some(u)) => Ok(u),
-        Ok(None) => Err(Response::error("Chưa đăng nhập", 401)),
-        Err(e) => Err(Err(e)),
+    let user = match session_user(req, &ctx.d1("DB").map_err(Err)?).await {
+        Ok(Some(u)) => u,
+        Ok(None) => return Err(Response::error("Chưa đăng nhập", 401)),
+        Err(e) => return Err(Err(e)),
+    };
+    if !allowed(ctx, "API_LIMIT", &user).await {
+        return Err(too_many());
     }
+    Ok(user)
+}
+
+/// Giới hạn tần suất của Cloudflare (đếm trong bộ nhớ, không ghi D1). Thiếu binding → cho qua.
+async fn allowed(ctx: &RouteContext<()>, binding: &str, key: &str) -> bool {
+    match ctx.env.rate_limiter(binding) {
+        Ok(rl) => rl.limit(key.to_string()).await.map(|o| o.success).unwrap_or(true),
+        Err(_) => true,
+    }
+}
+
+fn too_many() -> Result<Response> {
+    Response::error("Thao tác quá nhanh, thử lại sau một phút", 429)
+}
+
+fn client_ip(req: &Request) -> String {
+    req.headers().get("CF-Connecting-IP").ok().flatten().unwrap_or_default()
+}
+
+/// Đếm theo ngày (UTC), một lần ghi D1: `false` khi `key` đã dùng hết `max` lượt hôm nay.
+pub async fn take_quota(db: &D1Database, key: &str, max: u32) -> Result<bool> {
+    let day = (now() / 86_400_000) as f64;
+    let res = db
+        .prepare(
+            "INSERT INTO quotas (key, day, n) VALUES (?1, ?2, 1)
+             ON CONFLICT (key, day) DO UPDATE SET n = n + 1 WHERE n < ?3",
+        )
+        .bind(&[key.into(), day.into(), (max as f64).into()])?
+        .run()
+        .await?;
+    Ok(res.meta()?.and_then(|m| m.changes) == Some(1))
+}
+
+fn var_u32(ctx: &RouteContext<()>, name: &str, default: u32) -> u32 {
+    ctx.var(name).ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(default)
 }
 
 async fn session_user(req: &Request, db: &D1Database) -> Result<Option<String>> {
@@ -51,7 +89,10 @@ fn cookie(req: &Request) -> Option<String> {
     header.split(';').find_map(|c| c.trim().strip_prefix(&format!("{COOKIE}=")).map(str::to_string))
 }
 
-pub async fn challenge(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
+pub async fn challenge(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    if !allowed(&ctx, "AUTH_LIMIT", &client_ip(&req)).await {
+        return too_many();
+    }
     let db = ctx.d1("DB")?;
     let value = b64url_encode(&random(32)?);
     let t = now() as f64;
@@ -72,6 +113,9 @@ struct Register {
 }
 
 pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    if !allowed(&ctx, "AUTH_LIMIT", &client_ip(&req)).await {
+        return too_many();
+    }
     let Ok(body) = req.json::<Register>().await else {
         return Response::error("Dữ liệu không hợp lệ", 400);
     };
@@ -102,9 +146,15 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
         return Response::error("Passkey này đã được đăng ký", 409);
     }
 
-    // Luôn là tài khoản mới, có trần số tài khoản: mọi người dùng chung hạn mức free (KV 1000 lượt ghi/ngày).
+    // Mỗi IP tạo tối đa SIGNUPS_PER_IP tài khoản/ngày (lưu SHA-256 của IP, không lưu IP).
+    let ip = hash_token(&client_ip(&req)).await?;
+    if !take_quota(&db, &format!("signup:{ip}"), var_u32(&ctx, "SIGNUPS_PER_IP", 5)).await? {
+        return Response::error("Hôm nay mạng này đã tạo nhiều tài khoản, thử lại ngày mai", 429);
+    }
+
+    // Luôn là tài khoản mới, có trần tổng số tài khoản (chốt an toàn cho gói free).
     // Đầy thì cả lệnh không ghi gì (credential chỉ được thêm khi user vừa được tạo).
-    let max: f64 = ctx.var("MAX_USERS").ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(20.0);
+    let max = var_u32(&ctx, "MAX_USERS", 1000) as f64;
     let user = random_uuid()?;
     let t = now() as f64;
     let results = db
@@ -143,6 +193,9 @@ struct Login {
 }
 
 pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    if !allowed(&ctx, "AUTH_LIMIT", &client_ip(&req)).await {
+        return too_many();
+    }
     let Ok(body) = req.json::<Login>().await else {
         return Response::error("Dữ liệu không hợp lệ", 400);
     };
@@ -238,8 +291,10 @@ async fn rp_id_hash(req: &Request) -> Result<[u8; 32]> {
 async fn start_session(db: &D1Database, user: &str) -> Result<Response> {
     let token = b64url_encode(&random(32)?);
     let t = now() as f64;
+    let yesterday = (now() / 86_400_000 - 1) as f64;
     db.batch(vec![
         db.prepare("DELETE FROM sessions WHERE expires < ?1").bind(&[t.into()])?,
+        db.prepare("DELETE FROM quotas WHERE day < ?1").bind(&[yesterday.into()])?,
         db.prepare("INSERT INTO sessions (token_hash, user_id, expires) VALUES (?1, ?2, ?3)")
             .bind(&[hash_token(&token).await?.into(), user.into(), (t + SESSION_MS as f64).into()])?,
     ])

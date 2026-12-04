@@ -17,9 +17,24 @@ directory = "../web/dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# Số tài khoản tối đa (đăng ký mở): mọi người dùng chung hạn mức free của D1/KV.
+# Đăng ký mở cho mọi người, nhưng mọi người dùng chung gói free (KV 1.000 lượt ghi/ngày, D1 100.000):
+# tổng số tài khoản, tài khoản mới mỗi IP mỗi ngày, ảnh tải lên mỗi người mỗi ngày.
 [vars]
-MAX_USERS = "20"
+MAX_USERS = "1000"
+SIGNUPS_PER_IP = "5"
+PHOTOS_PER_DAY = "30"
+
+# Giới hạn tần suất (đếm trong bộ nhớ của Cloudflare, không tốn lượt ghi D1): đăng nhập theo IP,
+# API theo tài khoản. namespace_id là số tùy chọn, duy nhất trong tài khoản Cloudflare.
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
 
 [[d1_databases]]
 binding = "DB"

@@ -57,6 +57,8 @@ pub fn trigger(state: AppState) {
                 Err(Error::Offline) => SyncStatus::Offline,
                 Err(Error::SignedOut) => SyncStatus::SignedOut,
                 Err(Error::Locked) => SyncStatus::Locked,
+                // Hạn mức chung (đăng ký mở): dữ liệu vẫn trên máy, gửi tiếp ở lần sau.
+                Err(Error::Server(429)) => SyncStatus::Failed("Đã chạm giới hạn tải lên — dữ liệu vẫn trên máy, sẽ gửi tiếp sau".into()),
                 Err(Error::Server(code)) => SyncStatus::Failed(format!("Máy chủ báo lỗi {code}")),
                 Err(Error::Local(e)) => SyncStatus::Failed(e),
             };
@@ -117,6 +119,7 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
     let status = |e: Error| match e {
         Error::Offline => Some(SyncStatus::Offline),
         Error::SignedOut => Some(SyncStatus::SignedOut),
+        Error::Server(429) => failed("Thao tác quá nhanh hoặc mạng này đã tạo nhiều tài khoản — thử lại sau"),
         _ => failed("Máy chủ đang lỗi, thử lại sau"),
     };
 
@@ -177,9 +180,10 @@ async fn run(state: AppState) -> Result<(), Error> {
         return Err(Error::Locked);
     }
     let mut unreadable = 0;
+    let mut photos_waiting = false;
     loop {
         // Ảnh trước khoản chi, mỗi vòng: máy khác kéo khoản chi về là có ảnh để tải.
-        push_photos().await?;
+        photos_waiting |= !push_photos().await?;
         let ids = db::outbox().await?;
         let mut changes = Vec::new();
         for id in ids.iter().take(MAX_CHANGES) {
@@ -219,6 +223,7 @@ async fn run(state: AppState) -> Result<(), Error> {
 
         if pulled < PAGE_SIZE && db::outbox().await?.is_empty() {
             return match unreadable {
+                0 if photos_waiting => Err(Error::Local("Hôm nay đã tải đủ ảnh — ảnh còn lại sẽ gửi vào ngày mai".into())),
                 0 => Ok(()),
                 n => Err(Error::Local(format!("{n} khoản trên máy chủ không mở được hoặc bị hỏng"))),
             };
@@ -226,7 +231,8 @@ async fn run(state: AppState) -> Result<(), Error> {
     }
 }
 
-async fn push_photos() -> Result<(), Error> {
+/// `Ok(false)` = còn ảnh phải chờ vì hết lượt tải ảnh hôm nay.
+async fn push_photos() -> Result<bool, Error> {
     for id in db::photo_outbox().await? {
         let Some(blob) = db::photo(&id).await? else {
             db::photo_outbox_done(&id).await?;
@@ -240,10 +246,12 @@ async fn push_photos() -> Result<(), Error> {
             // Lỗi phía server (vd. KV hết dung lượng / quota ghi trong ngày): giữ ảnh trong hàng chờ,
             // thử lại lượt sau; không để ảnh chặn đồng bộ số liệu.
             Err(Error::Server(500..)) => break,
+            // Hết lượt tải ảnh hôm nay (hạn mức chung): khoản chi vẫn đồng bộ, ảnh chờ ngày mai.
+            Err(Error::Server(429)) => return Ok(false),
             Err(e) => return Err(e),
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Ảnh chụp từ máy khác: tải bản mã, giải mã, cất vào máy (không đưa vào hàng chờ tải lên).
