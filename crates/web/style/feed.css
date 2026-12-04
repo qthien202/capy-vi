@@ -3,7 +3,7 @@
   /* Một thẻ = cả phần màn hình phía trên tab bar; ảnh nằm giữa, chừa chỗ cho status bar */
   --view-h: 100dvh;
   --card-h: calc(var(--view-h) - env(safe-area-inset-bottom) - 100px);
-  --photo-max: calc(var(--card-h) - env(safe-area-inset-top) - 90px);
+  --photo-max: calc(var(--card-h) - var(--top) - 90px);
   display: flex; flex-direction: column; gap: 8px;
 }
 @media (min-width: 600px) { .feed { --view-h: 844px; } }
@@ -22,7 +22,7 @@
 
 .feed-list { list-style: none; margin: 0; padding: 0; }
 .feed-list li { height: var(--card-h); scroll-snap-align: start; scroll-snap-stop: always; display: flex; }
-.feed-card { flex: 1; padding-top: env(safe-area-inset-top); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--ink); font-weight: inherit; }
+.feed-card { flex: 1; padding-top: var(--top); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--ink); font-weight: inherit; }
 .feed-card.press:active { transform: scale(.98); box-shadow: none; }
 .feed-photo {
   position: relative; margin: 0; width: min(100%, var(--photo-max)); aspect-ratio: 1;
