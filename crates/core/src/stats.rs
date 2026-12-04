@@ -36,6 +36,7 @@ mod tests {
             photo_id: None,
             updated_at: 0,
             deleted,
+            items: vec![],
         }
     }
 

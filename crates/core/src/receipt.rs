@@ -1,7 +1,8 @@
 //! Đoán số tiền phải trả từ chữ OCR đọc được trên hóa đơn.
 //! OCR hay mất dấu tiếng Việt nên từ khóa có cả bản có dấu và không dấu.
 
-use crate::expense::MAX_AMOUNT;
+use crate::Item;
+use crate::expense::{MAX_AMOUNT, MAX_ITEM_NAME, MAX_ITEMS};
 
 /// Nhãn của dòng tổng: dòng có nhãn mà có số thì lấy dòng cuối cùng (tổng cuối nằm dưới cùng).
 const TOTAL: &[&str] = &["tổng", "tong", "total", "thanh toán", "thanh toan", "phải trả", "phai tra", "cộng", "cong tien"];
@@ -12,6 +13,45 @@ const NEVER: &[&str] = &[
 ];
 /// Chỉ bỏ ở bước dự phòng (dòng không có nhãn tổng): giảm giá, thuế, số lượng.
 const NOT_FALLBACK: &[&str] = &["giảm", "giam gia", "discount", "số lượng", "so luong", "qty", "thuế", "vat", "tax"];
+
+/// Dòng thông tin hóa đơn (không phải món): mã số, ngày giờ, địa chỉ, tiêu đề cột.
+const META: &[&str] = &[
+    "sđt", "sdt", "điện thoại", "dien thoai", "đt:", "dt:", "mst", "mã số", "ma so", "số hđ", "so hd",
+    "hóa đơn", "hoa don", "ngày", "ngay", "giờ", "bàn", "thu ngân", "thu ngan", "nhân viên", "nhan vien",
+    "wifi", "địa chỉ", "dia chi", "đơn giá", "don gia", "thành tiền", "thanh tien",
+];
+
+/// Các món đã mua: dòng có tên và kết thúc bằng giá ("Trà sữa (L) 55.000", "Bia Tiger 2 150.000",
+/// "Coca x2 30.000"). Bỏ dòng tổng, giảm giá, thuế, tiền khách đưa và thông tin hóa đơn.
+pub fn items(text: &str) -> Vec<Item> {
+    text.lines().filter_map(item).take(MAX_ITEMS).collect()
+}
+
+fn item(line: &str) -> Option<Item> {
+    let low = line.to_lowercase();
+    if [NEVER, TOTAL, NOT_FALLBACK, META].iter().any(|keys| keys.iter().any(|k| low.contains(k))) {
+        return None;
+    }
+    // Đuôi dòng toàn số (số lượng, đơn giá, thành tiền), phần trước là tên món.
+    let is_num = |w: &&str| {
+        matches!(*w, "x" | "X" | "×" | "*")
+            || (w.chars().any(|c| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || ".,xX×đdĐ-".contains(c)))
+    };
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let cut = words.iter().rposition(|w| !is_num(w)).map_or(0, |i| i + 1);
+    let name = words[..cut].join(" ");
+    let name = name.trim_end_matches(|c: char| !c.is_alphanumeric() && c != ')');
+    let tail = &words[cut..];
+    if name.chars().filter(|c| c.is_alphabetic()).count() < 2 {
+        return None;
+    }
+    let &(price, grouped) = amounts(&tail.join(" ")).last()?;
+    if !grouped && price % 1000 != 0 {
+        return None; // số trần lẻ (mã, số điện thoại) không phải giá
+    }
+    let qty = tail.iter().filter_map(|w| w.trim_matches(['x', 'X', '×']).parse::<u32>().ok()).find(|q| (1..=99).contains(q));
+    Some(Item { name: name.chars().take(MAX_ITEM_NAME).collect(), qty: qty.unwrap_or(1), price })
+}
 
 /// Số tiền phải trả: dòng "Tổng / Thanh toán" cuối cùng có số; không có thì lấy số lớn nhất được
 /// viết theo kiểu tiền (có dấu phân cách nghìn), bỏ qua dòng tiền khách đưa / tiền thối / giảm giá.
@@ -99,6 +139,22 @@ mod tests {
         assert_eq!(total("Tổng cộng 125.000\nThời gian thanh toán: 04/12/2026 15:02"), Some(125_000));
         assert_eq!(total("TOTAL 125,000.00"), Some(125_000));
         assert_eq!(total("Tổng thanh toán 1.250.000,00"), Some(1_250_000));
+    }
+
+    #[test]
+    fn lists_purchased_items() {
+        let it = |name: &str, qty, price| Item { name: name.into(), qty, price };
+        assert_eq!(items(BILL), vec![
+            it("Trà sữa (L)", 1, 55_000),
+            it("Trà đào (M)", 1, 45_000),
+            it("Bánh croissant", 1, 35_000),
+        ]);
+        assert_eq!(items("Bia Tiger 2 150.000\nCoca x2 30.000\nCơm gà 2 x 45.000 90.000đ\nSố HĐ: 000482\nSĐT 0909123456"), vec![
+            it("Bia Tiger", 2, 150_000),
+            it("Coca", 2, 30_000),
+            it("Cơm gà", 2, 90_000),
+        ]);
+        assert_eq!(items("PHÚC LONG COFFEE\n123 Nguyễn Huệ, Q.1\nCảm ơn quý khách!"), vec![]);
     }
 
     #[test]

@@ -17,3 +17,33 @@
 /* Đang sửa: ảnh thu thành dải thấp để form nằm trong màn hình */
 .detail-photo.compact .photo { aspect-ratio: auto; height: 120px; }
 .detail-photo.compact .photo svg { width: 44px; height: 44px; }
+
+/* Món đã mua (màn thêm, sửa và chi tiết) */
+.items { flex: none; padding: 12px 12px 8px; }
+.items-head { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; font-weight: 800; }
+.items-head span { font-size: calc(13rem / 17); color: var(--muted); }
+.items ul { list-style: none; margin: 0; padding: 0; }
+/* Bản sửa: tên chiếm cả dòng trên; số lượng + thành tiền ở dòng dưới */
+.items li { display: grid; grid-template-columns: 64px 1fr 36px; gap: 6px; align-items: center; padding: 8px 0; }
+.items li .item-name { grid-column: 1 / 3; }
+.items li .item-del { grid-column: 3; grid-row: 1; }
+.items li .item-qty { grid-column: 1; width: auto; }
+.items li .item-price { grid-column: 2; width: auto; }
+.items li + li { border-top: 2px dashed var(--soft); }
+.items input {
+  min-width: 0; height: 40px; padding: 0 8px; border: 2px solid var(--soft); border-radius: 10px;
+  background: var(--card); color: var(--ink); font: inherit; font-weight: 700;
+  font-size: max(16px, calc(16rem / 17)); /* < 16px thì iOS tự zoom khi gõ */
+}
+.items input:focus { border-color: var(--ink); outline: none; }
+.items .item-qty { text-align: center; }
+.items .item-price { text-align: right; }
+.item-del { width: 36px; height: 44px; flex: none; display: grid; place-items: center; color: var(--muted); }
+.item-del .i { width: 18px; height: 18px; }
+.item-add { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-weight: 800; color: var(--orange-ink); }
+.item-add .i { width: 20px; height: 20px; }
+/* Bản chỉ xem */
+.items-view li { display: flex; gap: 10px; min-height: 48px; padding: 0; }
+.items-view .item-name { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+.items-view .item-qty { font-weight: 800; color: var(--muted); }
+.items-view .item-price { font-weight: 800; }
