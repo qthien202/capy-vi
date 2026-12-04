@@ -96,7 +96,7 @@
 .cats label:has(input:focus-visible) { outline: 3px solid var(--orange); outline-offset: 2px; }
 
 .note { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; }
-.note input { border: 0; outline: none; background: none; padding: 0; font: inherit; font-size: calc(16rem / 17); font-weight: 700; color: var(--ink); }
+.note input { border: 0; outline: none; background: none; padding: 0; font: inherit; font-size: max(16px, calc(16rem / 17)); /* < 16px thì iOS tự zoom khi gõ */ font-weight: 700; color: var(--ink); }
 .note input::placeholder { color: #8C91A1; }
 
 /* ===== Bước 3: xong ===== */

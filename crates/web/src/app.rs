@@ -51,8 +51,17 @@ fn Shell() -> impl IntoView {
     });
     let show_tabs = move || !matches!(location.pathname.get().as_str(), "/capture" | "/welcome");
 
+    // Vùng cuộn là <main> (không phải window) nên tự đưa về đầu trang mỗi khi đổi tab.
+    let main_ref = NodeRef::<leptos::html::Main>::new();
+    Effect::new(move |_| {
+        location.pathname.track();
+        if let Some(el) = main_ref.get_untracked() {
+            el.set_scroll_top(0);
+        }
+    });
+
     view! {
-        <main class="app">
+        <main class="app" node_ref=main_ref>
             <Routes fallback=|| view! { <p class="empty">"Không tìm thấy trang này"</p> }>
                 <Route path=path!("/") view=Today />
                 <Route path=path!("/capture") view=Capture />
