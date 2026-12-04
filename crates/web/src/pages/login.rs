@@ -32,6 +32,13 @@ pub fn Login() -> impl IntoView {
     });
 
     let busy = move || state.sync.get() == SyncStatus::Syncing;
+    // Máy đang giữ phiên của một tài khoản nhưng chưa có khóa (Locked) — nhớ cho tới khi rời màn hình.
+    let held = RwSignal::new(false);
+    Effect::new(move |_| {
+        if state.sync.get() == SyncStatus::Locked {
+            held.set(true);
+        }
+    });
     let message = move || match state.sync.get() {
         SyncStatus::Failed(m) => m,
         SyncStatus::Syncing => "Đang xác thực…".into(),
@@ -50,15 +57,14 @@ pub fn Login() -> impl IntoView {
         }
         // Máy đang giữ phiên của một tài khoản (thường: vừa tạo, iPhone chưa trả khóa): tạo thêm tài khoản
         // nữa sẽ dồn dữ liệu trên máy sang tài khoản mới và bỏ trống tài khoản cũ → chỉ cho đăng nhập để hoàn tất.
-        if new_account && state.sync.get_untracked() == SyncStatus::Locked {
+        // `held` nhớ qua các lần bấm (dòng nhắc đổi trạng thái Locked → Failed).
+        if new_account && held.get_untracked() {
             let mine = prefs::username();
+            let who = if mine.is_empty() { "một tài khoản".to_string() } else { format!("tài khoản {mine}") };
             if !mine.is_empty() {
-                name.set(mine.clone());
+                name.set(mine);
             }
-            return state.sync.set(SyncStatus::Failed(format!(
-                "Máy này đang đăng nhập tài khoản {mine} — bấm Đăng nhập bằng {} để hoàn tất",
-                biometric()
-            )));
+            return state.sync.set(SyncStatus::Failed(format!("Máy này đang đăng nhập {who} — bấm Đăng nhập bằng {} để hoàn tất", biometric())));
         }
         match id::username(&name.get_untracked()) {
             Some(n) => {
