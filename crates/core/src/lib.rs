@@ -4,6 +4,7 @@ pub mod category;
 pub mod expense;
 pub mod id;
 pub mod money;
+pub mod stats;
 pub mod sync;
 
 pub use category::Category;

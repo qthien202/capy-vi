@@ -33,6 +33,18 @@ impl Category {
         }
     }
 
+    /// Mã lưu trong database — trùng với tên serde (`snake_case`).
+    pub fn code(self) -> &'static str {
+        match self {
+            Category::Food => "food",
+            Category::Drink => "drink",
+            Category::Ride => "ride",
+            Category::Shop => "shop",
+            Category::Snack => "snack",
+            Category::Other => "other",
+        }
+    }
+
     /// Khóa dùng cho icon (`icons.svg#<key>`) và biến màu CSS (`--<key>`).
     pub fn key(self) -> &'static str {
         match self {
@@ -61,8 +73,11 @@ mod tests {
         }
     }
 
+    /// Server ghi `code()` vào D1 rồi đọc lại bằng serde — hai bên phải khớp.
     #[test]
-    fn serde_is_snake_case() {
-        assert_eq!(serde_json::to_string(&Category::Snack).unwrap(), "\"snack\"");
+    fn code_matches_serde() {
+        for c in Category::ALL {
+            assert_eq!(serde_json::to_string(&c).unwrap(), format!("\"{}\"", c.code()));
+        }
     }
 }
