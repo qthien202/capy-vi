@@ -1,12 +1,13 @@
 /* ===== Feed kiểu Locket: mỗi khoản một màn, lướt dọc bắt dính từng thẻ ===== */
 .feed {
-  /* Chiều cao một thẻ = phần nhìn thấy giữa lề trên và tab bar */
+  /* Một thẻ = cả phần màn hình phía trên tab bar; ảnh nằm giữa, chừa chỗ cho status bar */
   --view-h: 100dvh;
-  --card-h: calc(var(--view-h) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 140px);
+  --card-h: calc(var(--view-h) - env(safe-area-inset-bottom) - 100px);
+  --photo-max: calc(var(--card-h) - env(safe-area-inset-top) - 90px);
   display: flex; flex-direction: column; gap: 8px;
 }
 @media (min-width: 600px) { .feed { --view-h: 844px; } }
-.scroll:has(.feed-list) { scroll-snap-type: y mandatory; scroll-padding-top: calc(env(safe-area-inset-top) + 16px); }
+.scroll:has(.feed-list) { scroll-snap-type: y mandatory; }
 
 .feed-head { display: flex; align-items: center; gap: 10px; scroll-snap-align: start; }
 .feed-head h1 { flex: 1; font-size: calc(30rem / 17); font-weight: 800; }
@@ -21,10 +22,10 @@
 
 .feed-list { list-style: none; margin: 0; padding: 0; }
 .feed-list li { height: var(--card-h); scroll-snap-align: start; scroll-snap-stop: always; display: flex; }
-.feed-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--ink); font-weight: inherit; }
+.feed-card { flex: 1; padding-top: env(safe-area-inset-top); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--ink); font-weight: inherit; }
 .feed-card.press:active { transform: scale(.98); box-shadow: none; }
 .feed-photo {
-  position: relative; margin: 0; width: min(100%, calc(var(--card-h) - 80px)); aspect-ratio: 1;
+  position: relative; margin: 0; width: min(100%, var(--photo-max)); aspect-ratio: 1;
   border-radius: 44px; border: 3px solid var(--ink); box-shadow: 0 7px 0 var(--ink); overflow: hidden; background: var(--soft);
 }
 .feed-photo .photo { width: 100%; height: 100%; display: grid; place-items: center; object-fit: cover; background: var(--c, var(--soft)); }
