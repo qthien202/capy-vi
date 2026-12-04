@@ -24,7 +24,7 @@ thread_local! {
     static RETRY: Cell<bool> = const { Cell::new(false) };
     /// Challenge đăng nhập lấy sẵn (giá trị, lúc lấy).
     static CHALLENGE: RefCell<Option<(String, i64)>> = const { RefCell::new(None) };
-    /// Tài khoản đang đăng nhập nhưng máy chưa có khóa (Locked): "Mở khóa" phải ra đúng tài khoản này.
+    /// Tài khoản đang đăng nhập nhưng máy chưa có khóa (Locked): đăng nhập lại phải ra đúng tài khoản này.
     static ACCOUNT: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
@@ -111,7 +111,7 @@ fn prefetch_challenge() {
     });
 }
 
-/// Bấm "Đăng nhập" / "Tạo tài khoản" / "Mở khóa": một lần passkey (Face ID / vân tay) vừa đăng nhập
+/// Bấm "Đăng nhập" / "Tạo tài khoản": một lần passkey (Face ID / vân tay) vừa đăng nhập
 /// vừa mở khóa dữ liệu, rồi đồng bộ. `done` chạy ngay khi đăng nhập + mở khóa xong, trước lượt đồng bộ
 /// (đồng bộ lỗi, vd. hết hạn mức, không được giữ người dùng lại ở màn hình đăng nhập).
 pub fn authenticate(state: AppState, new_account: bool, name: String, done: impl FnOnce() + 'static) {
@@ -212,7 +212,7 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool, name: &str) -> R
                 })
             }
         },
-        // Lúc tạo passkey máy chưa trả khóa PRF: cần thêm một lần Face ID (nút "Mở khóa").
+        // Máy chưa trả khóa PRF cả lúc tạo passkey lẫn lần Face ID xin thêm ngay sau đó: bấm Đăng nhập để hoàn tất.
         Err(e) if e == "needs-prf" => Err(Some(SyncStatus::Locked)),
         Err(e) if e == "unsupported" => Err(failed("Máy này chưa hỗ trợ mã hóa bằng passkey (cần iOS 18+ hoặc Chrome mới trên Android)")),
         Err(e) if e == "other-passkey" => Err(failed("Passkey này chưa mở được dữ liệu của tài khoản (passkey tạo trên hệ điều hành khác)")),

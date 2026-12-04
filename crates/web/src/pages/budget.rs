@@ -19,7 +19,7 @@ pub fn Budget() -> impl IntoView {
         SyncStatus::Offline => ("var(--soft)", "Đang offline — dữ liệu vẫn lưu trên máy".to_string()),
         SyncStatus::Waiting => ("var(--soft)", "Đang chờ — tự đồng bộ lại sau một phút".to_string()),
         SyncStatus::SignedOut => ("var(--food)", "Chưa đăng nhập — dữ liệu chỉ lưu trên máy này".to_string()),
-        SyncStatus::Locked => ("var(--food)", format!("Dữ liệu được mã hóa — mở khóa bằng {} để đồng bộ", biometric())),
+        SyncStatus::Locked => ("var(--food)", format!("Cần đăng nhập lại bằng {} để đồng bộ", biometric())),
         SyncStatus::Failed(e) => ("var(--food)", format!("Lỗi đồng bộ: {e}")),
     };
 
