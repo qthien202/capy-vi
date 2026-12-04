@@ -15,6 +15,8 @@ pub enum SyncStatus {
     Synced(i64),
     Offline,
     SignedOut,
+    /// Máy chưa có khóa mã hóa: cần mở bằng passkey (Face ID).
+    Locked,
     Failed(String),
 }
 

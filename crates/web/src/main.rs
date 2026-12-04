@@ -9,6 +9,7 @@ mod splash;
 mod state;
 mod sync;
 mod time;
+mod vault;
 
 fn main() {
     // Chốt chặn: IndexedDB trên iOS đôi khi treo khi mở → không để splash đứng mãi.
