@@ -44,6 +44,9 @@ pub fn Login() -> impl IntoView {
     // Gõ tên trước rồi mới Face ID (cả đăng nhập lẫn tạo tài khoản). Mở khóa thì không cần tên.
     // Đăng nhập xong là vào app ngay, không chờ kết quả lượt đồng bộ sau đó.
     let go = move |new_account: bool, home: Box<dyn FnOnce()>| {
+        if busy() {
+            return; // phím Go không bị khóa như nút: không chạy lượt thứ hai khi đang xác thực
+        }
         if locked() {
             return sync::authenticate(state, false, String::new(), home);
         }
@@ -82,7 +85,7 @@ pub fn Login() -> impl IntoView {
                         aria-label="Tên đăng nhập"
                         on:keydown={
                             let enter = enter.clone();
-                            move |ev: leptos::ev::KeyboardEvent| if ev.key() == "Enter" { ev.prevent_default(); enter(()) }
+                            move |ev: leptos::ev::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() { ev.prevent_default(); enter(()) }
                         }
                         spellcheck="false" maxlength="24" placeholder="vd. thien.capy"
                         prop:value=name on:input=move |ev| name.set(event_target_value(&ev)) />
