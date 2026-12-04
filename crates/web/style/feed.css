@@ -9,7 +9,7 @@
 @media (min-width: 600px) { .feed { --view-h: 844px; } }
 .scroll:has(.feed-list) { scroll-snap-type: y mandatory; }
 
-.feed-head { display: flex; align-items: center; gap: 10px; scroll-snap-align: start; }
+.feed-head { display: flex; align-items: center; gap: 10px; scroll-snap-align: start; scroll-margin-top: calc(var(--top) + 24px); }
 .feed-head h1 { flex: 1; font-size: calc(30rem / 17); font-weight: 800; }
 .filter-btn { position: relative; }
 .filter-btn .badge {
