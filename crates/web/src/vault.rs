@@ -1,5 +1,5 @@
-//! Mã hóa đầu-cuối: gọi `public/vault.js` (passkey PRF + WebCrypto AES-GCM).
-//! Khoản chi và ảnh được mã hóa trước khi rời máy; server chỉ giữ bản mã.
+//! Passkey + mã hóa đầu-cuối: gọi `public/vault.js` (WebAuthn, PRF, WebCrypto AES-GCM).
+//! Một lần Face ID / vân tay vừa đăng nhập vừa mở khóa; khoản chi và ảnh được mã hóa trước khi rời máy.
 
 use capy_core::Expense;
 use capy_core::sync::Record;
@@ -15,6 +15,10 @@ extern "C" {
     fn js_commit(slot: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = discard, catch)]
     fn js_discard() -> Result<js_sys::Promise, JsValue>;
+    #[wasm_bindgen(js_namespace = capyVault, js_name = signUp, catch)]
+    fn js_sign_up(challenge: &str) -> Result<js_sys::Promise, JsValue>;
+    #[wasm_bindgen(js_namespace = capyVault, js_name = signIn, catch)]
+    fn js_sign_in(challenge: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = unlock, catch)]
     fn js_unlock(keys: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = seal, catch)]
@@ -40,8 +44,18 @@ pub async fn ready() -> bool {
     call(js_ready()).await.ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
-/// Mở khóa bằng passkey (Face ID). `keys` = JSON từ `GET /api/keys`.
-/// Trả slot mới (JSON) cần gửi lên server nếu vừa tạo khóa lần đầu.
+/// Tạo passkey cho tài khoản mới → JSON gửi `POST /api/auth/register`. Gọi ngay trong cử chỉ bấm.
+pub async fn sign_up(challenge: &str) -> Result<String, String> {
+    Ok(call(js_sign_up(challenge)).await?.as_string().unwrap_or_default())
+}
+
+/// Đăng nhập bằng passkey có sẵn → JSON gửi `POST /api/auth/login`. Gọi ngay trong cử chỉ bấm.
+pub async fn sign_in(challenge: &str) -> Result<String, String> {
+    Ok(call(js_sign_in(challenge)).await?.as_string().unwrap_or_default())
+}
+
+/// Mở khóa dữ liệu bằng PRF của passkey vừa đăng ký / đăng nhập. `keys` = JSON từ `GET /api/keys`.
+/// Trả slot mới (JSON) cần gửi lên server nếu tài khoản chưa có khóa.
 pub async fn unlock(keys: &str) -> Result<Option<String>, String> {
     Ok(call(js_unlock(keys)).await?.as_string())
 }

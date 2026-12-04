@@ -1,86 +1,294 @@
-use std::cell::RefCell;
+//! Đăng nhập bằng passkey (WebAuthn), không email, không mật khẩu.
+//!
+//! - `GET  /api/auth/challenge`: challenge dùng một lần (5 phút), lưu trong D1.
+//! - `POST /api/auth/register`: tạo tài khoản mới từ passkey vừa tạo (đã đăng nhập thì gắn thêm passkey).
+//! - `POST /api/auth/login`: kiểm chữ ký ES256 của passkey bằng khóa công khai đã lưu.
+//! - `POST /api/auth/logout`.
+//!
+//! Phiên: token ngẫu nhiên trong cookie HttpOnly; D1 chỉ giữ SHA-256 của token.
 
-use capy_core::jwt;
-use js_sys::{Array, JSON, Object, Reflect, Uint8Array};
+use capy_core::webauthn::{self, AuthData, ClientData, b64url_decode, b64url_encode};
+use js_sys::{Array, Function, JSON, Object, Reflect, Uint8Array};
+use serde::Deserialize;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CryptoKey, SubtleCrypto};
-use worker::{Date, Fetch, Request, Response, Result, RouteContext, Url};
+use worker::{D1Database, Date, Request, Response, Result, RouteContext};
 
-/// JWT do Cloudflare Access ký, gắn vào mọi request đã đăng nhập.
-const ACCESS_JWT: &str = "Cf-Access-Jwt-Assertion";
+const COOKIE: &str = "capy_session";
+const SESSION_MS: i64 = 365 * 24 * 3600 * 1000;
+const CHALLENGE_MS: i64 = 5 * 60 * 1000;
 
-thread_local! {
-    /// Bộ khóa công khai của team (JSON từ /cdn-cgi/access/certs), cache theo isolate.
-    static CERTS: RefCell<Option<serde_json::Value>> = const { RefCell::new(None) };
+fn now() -> i64 {
+    Date::now().as_millis() as i64
 }
 
-/// Email người dùng đã được Access xác thực, hoặc response 401.
-///
-/// Không tin header email: kiểm chữ ký JWT bằng khóa công khai của team, rồi `aud`/`iss`/`exp`.
-/// Thiếu cấu hình `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` → luôn 401 (đóng mặc định).
-/// Local (`wrangler dev`): `DEV_USER` trong `.dev.vars` — không bao giờ đặt biến này trên production.
+/// Id tài khoản của phiên hiện tại, hoặc response 401.
 pub async fn user(req: &Request, ctx: &RouteContext<()>) -> std::result::Result<String, Result<Response>> {
-    if let Ok(dev) = ctx.var("DEV_USER") {
-        return Ok(dev.to_string());
-    }
-    let deny = || Err(Response::error("Chưa đăng nhập", 401));
-    let (Ok(team), Ok(aud)) = (ctx.var("ACCESS_TEAM_DOMAIN"), ctx.var("ACCESS_AUD")) else {
-        return deny();
-    };
-    let (team, aud) = (team.to_string(), aud.to_string());
-    let Some(token) = req.headers().get(ACCESS_JWT).ok().flatten().and_then(|t| jwt::parse(&t)) else {
-        return deny();
-    };
-    let iss = format!("https://{team}");
-    let now = (Date::now().as_millis() / 1000) as i64;
-    if team.is_empty() || !token.claims.check(&aud, &iss, now) {
-        return deny();
-    }
-    match verify(&iss, &token).await {
-        Ok(true) => Ok(token.claims.email.to_lowercase()),
-        _ => deny(),
+    match session_user(req, &ctx.d1("DB").map_err(Err)?).await {
+        Ok(Some(u)) => Ok(u),
+        Ok(None) => Err(Response::error("Chưa đăng nhập", 401)),
+        Err(e) => Err(Err(e)),
     }
 }
 
-async fn verify(iss: &str, token: &jwt::Token) -> Result<bool> {
-    let Some(jwk) = key(iss, &token.kid).await? else {
+async fn session_user(req: &Request, db: &D1Database) -> Result<Option<String>> {
+    let Some(token) = cookie(req) else { return Ok(None) };
+    #[derive(Deserialize)]
+    struct Row {
+        user_id: String,
+    }
+    let row: Option<Row> = db
+        .prepare("SELECT user_id FROM sessions WHERE token_hash = ?1 AND expires > ?2")
+        .bind(&[hash_token(&token).await?.into(), (now() as f64).into()])?
+        .first(None)
+        .await?;
+    Ok(row.map(|r| r.user_id))
+}
+
+fn cookie(req: &Request) -> Option<String> {
+    let header = req.headers().get("Cookie").ok().flatten()?;
+    header.split(';').find_map(|c| c.trim().strip_prefix(&format!("{COOKIE}=")).map(str::to_string))
+}
+
+pub async fn challenge(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let db = ctx.d1("DB")?;
+    let value = b64url_encode(&random(32)?);
+    let t = now() as f64;
+    db.batch(vec![
+        db.prepare("DELETE FROM challenges WHERE expires < ?1").bind(&[t.into()])?,
+        db.prepare("INSERT INTO challenges (value, expires) VALUES (?1, ?2)")
+            .bind(&[value.as_str().into(), (t + CHALLENGE_MS as f64).into()])?,
+    ])
+    .await?;
+    Response::from_json(&serde_json::json!({ "challenge": value }))
+}
+
+#[derive(Deserialize)]
+struct Register {
+    id: String,
+    client_data: String,
+    attestation: String,
+}
+
+pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Ok(body) = req.json::<Register>().await else {
+        return Response::error("Dữ liệu không hợp lệ", 400);
+    };
+    let db = ctx.d1("DB")?;
+    if !check_client(&req, &db, &body.client_data, "webauthn.create").await? {
+        return Response::error("Passkey không hợp lệ hoặc đã hết hạn, hãy thử lại", 400);
+    }
+    let auth = b64url_decode(&body.attestation)
+        .and_then(|a| webauthn::attestation_auth_data(&a))
+        .and_then(|a| AuthData::parse(&a));
+    let Some(auth) = auth else {
+        return Response::error("Passkey không hợp lệ", 400);
+    };
+    if !auth.user_verified() || auth.rp_id_hash != rp_id_hash(&req).await? {
+        return Response::error("Passkey không hợp lệ", 400);
+    }
+    // Chỉ nhận ES256 (P-256): iCloud Keychain và Google Password Manager đều dùng loại này.
+    let Some((cred_id, key)) = auth.credential else {
+        return Response::error("Máy này tạo loại passkey chưa hỗ trợ", 400);
+    };
+    let cred_id = b64url_encode(&cred_id);
+    if cred_id != body.id {
+        return Response::error("Passkey không hợp lệ", 400);
+    }
+
+    // Đang đăng nhập → gắn thêm passkey vào tài khoản đó; chưa → tài khoản mới.
+    let (user, new) = match session_user(&req, &db).await? {
+        Some(u) => (u, false),
+        None => (random_uuid()?, true),
+    };
+    let t = now() as f64;
+    let mut stmts = Vec::new();
+    if new {
+        stmts.push(db.prepare("INSERT INTO users (id, created_at) VALUES (?1, ?2)").bind(&[user.as_str().into(), t.into()])?);
+    }
+    stmts.push(
+        db.prepare("INSERT OR IGNORE INTO credentials (id, user_id, public_key, sign_count, created_at) VALUES (?1, ?2, ?3, ?4, ?5)")
+            .bind(&[
+                cred_id.as_str().into(),
+                user.as_str().into(),
+                b64url_encode(&key).into(),
+                (auth.sign_count as f64).into(),
+                t.into(),
+            ])?,
+    );
+    let results = db.batch(stmts).await?;
+    let added = results.last().and_then(|r| r.meta().ok().flatten()).and_then(|m| m.changes);
+    if added == Some(0) {
+        return Response::error("Passkey này đã được đăng ký", 409);
+    }
+    start_session(&db, &user).await
+}
+
+#[derive(Deserialize)]
+struct Login {
+    id: String,
+    client_data: String,
+    authenticator_data: String,
+    signature: String,
+}
+
+pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Ok(body) = req.json::<Login>().await else {
+        return Response::error("Dữ liệu không hợp lệ", 400);
+    };
+    let db = ctx.d1("DB")?;
+    let deny = || Response::error("Không đăng nhập được bằng passkey này", 401);
+    if !check_client(&req, &db, &body.client_data, "webauthn.get").await? {
+        return Response::error("Passkey không hợp lệ hoặc đã hết hạn, hãy thử lại", 400);
+    }
+
+    #[derive(Deserialize)]
+    struct Cred {
+        user_id: String,
+        public_key: String,
+        sign_count: f64,
+    }
+    let cred: Option<Cred> = db
+        .prepare("SELECT user_id, public_key, sign_count FROM credentials WHERE id = ?1")
+        .bind(&[body.id.as_str().into()])?
+        .first(None)
+        .await?;
+    let Some(cred) = cred else {
+        return Response::error("Passkey này chưa gắn với tài khoản nào", 401);
+    };
+
+    let (Some(auth_bytes), Some(client_bytes), Some(sig), Some(key)) = (
+        b64url_decode(&body.authenticator_data),
+        b64url_decode(&body.client_data),
+        b64url_decode(&body.signature).and_then(|s| webauthn::der_to_raw(&s)),
+        b64url_decode(&cred.public_key),
+    ) else {
+        return deny();
+    };
+    let Some(auth) = AuthData::parse(&auth_bytes) else { return deny() };
+    if !auth.user_verified() || auth.rp_id_hash != rp_id_hash(&req).await? {
+        return deny();
+    }
+    // Dữ liệu được ký = authenticatorData ‖ SHA-256(clientDataJSON)
+    let mut signed = auth_bytes.clone();
+    signed.extend(sha256(&client_bytes).await?);
+    if !verify_es256(&key, &sig, &signed).await? {
+        return deny();
+    }
+    // Bộ đếm: passkey đồng bộ thường luôn là 0; khác 0 thì phải tăng (chống passkey bị sao chép).
+    let stored = cred.sign_count as u32;
+    if (stored != 0 || auth.sign_count != 0) && auth.sign_count <= stored {
+        return deny();
+    }
+    db.prepare("UPDATE credentials SET sign_count = ?2 WHERE id = ?1")
+        .bind(&[body.id.as_str().into(), (auth.sign_count as f64).into()])?
+        .run()
+        .await?;
+    start_session(&db, &cred.user_id).await
+}
+
+pub async fn logout(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    if let Some(token) = cookie(&req) {
+        ctx.d1("DB")?
+            .prepare("DELETE FROM sessions WHERE token_hash = ?1")
+            .bind(&[hash_token(&token).await?.into()])?
+            .run()
+            .await?;
+    }
+    let mut resp = Response::empty()?.with_status(204);
+    resp.headers_mut().set("Set-Cookie", &format!("{COOKIE}=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Strict"))?;
+    Ok(resp)
+}
+
+/// clientDataJSON đúng loại thao tác, đúng origin của request, và challenge còn hạn (dùng xong xóa luôn).
+async fn check_client(req: &Request, db: &D1Database, client_data: &str, kind: &str) -> Result<bool> {
+    let Some(client) = b64url_decode(client_data).and_then(|b| ClientData::parse(&b)) else {
         return Ok(false);
     };
-    let subtle: SubtleCrypto = Reflect::get(&js_sys::global(), &"crypto".into())
-        .and_then(|c| Reflect::get(&c, &"subtle".into()))
-        .map_err(js)?
-        .unchecked_into();
-    let algo = JSON::parse(r#"{"name":"RSASSA-PKCS1-v1_5","hash":"SHA-256"}"#).map_err(js)?;
-    let algo: &Object = algo.unchecked_ref();
-    let jwk = JSON::parse(&jwk.to_string()).map_err(js)?;
-    let usages = Array::of1(&"verify".into());
-    let key = subtle.import_key_with_object("jwk", jwk.unchecked_ref(), algo, false, &usages).map_err(js)?;
-    let key: CryptoKey = JsFuture::from(key).await.map_err(js)?.unchecked_into();
-    let ok = subtle
-        .verify_with_object_and_buffer_source_and_buffer_source(
-            algo,
-            &key,
-            &Uint8Array::from(token.signature.as_slice()),
-            &Uint8Array::from(token.signed.as_slice()),
-        )
-        .map_err(js)?;
-    Ok(JsFuture::from(ok).await.map_err(js)?.as_bool() == Some(true))
+    let url = req.url()?;
+    if client.kind != kind || client.origin != url.origin().ascii_serialization() {
+        return Ok(false);
+    }
+    let used = db
+        .prepare("DELETE FROM challenges WHERE value = ?1 AND expires > ?2")
+        .bind(&[client.challenge.as_str().into(), (now() as f64).into()])?
+        .run()
+        .await?;
+    Ok(used.meta()?.and_then(|m| m.changes) == Some(1))
 }
 
-/// Khóa theo `kid`; không thấy trong cache thì tải lại một lần (Access xoay khóa định kỳ).
-async fn key(iss: &str, kid: &str) -> Result<Option<serde_json::Value>> {
-    let find = |certs: &serde_json::Value| {
-        certs["keys"].as_array().and_then(|ks| ks.iter().find(|k| k["kid"] == kid)).cloned()
-    };
-    if let Some(k) = CERTS.with(|c| c.borrow().as_ref().and_then(find)) {
-        return Ok(Some(k));
-    }
-    let url = Url::parse(&format!("{iss}/cdn-cgi/access/certs"))?;
-    let certs: serde_json::Value = Fetch::Url(url).send().await?.json().await?;
-    let k = find(&certs);
-    CERTS.with(|c| *c.borrow_mut() = Some(certs));
-    Ok(k)
+/// rpId = tên miền của app (passkey chỉ dùng được trên đúng tên miền này).
+async fn rp_id_hash(req: &Request) -> Result<[u8; 32]> {
+    let url = req.url()?;
+    let host = url.host_str().unwrap_or_default();
+    let h = sha256(host.as_bytes()).await?;
+    h.try_into().map_err(|_| "sha256".into())
+}
+
+async fn start_session(db: &D1Database, user: &str) -> Result<Response> {
+    let token = b64url_encode(&random(32)?);
+    let t = now() as f64;
+    db.batch(vec![
+        db.prepare("DELETE FROM sessions WHERE expires < ?1").bind(&[t.into()])?,
+        db.prepare("INSERT INTO sessions (token_hash, user_id, expires) VALUES (?1, ?2, ?3)")
+            .bind(&[hash_token(&token).await?.into(), user.into(), (t + SESSION_MS as f64).into()])?,
+    ])
+    .await?;
+    let mut resp = Response::from_json(&serde_json::json!({ "user": user }))?;
+    resp.headers_mut().set(
+        "Set-Cookie",
+        &format!("{COOKIE}={token}; Path=/api; Max-Age={}; HttpOnly; Secure; SameSite=Strict", SESSION_MS / 1000),
+    )?;
+    Ok(resp)
+}
+
+async fn hash_token(token: &str) -> Result<String> {
+    Ok(b64url_encode(&sha256(token.as_bytes()).await?))
+}
+
+// ===== WebCrypto của Workers =====
+
+fn subtle() -> Result<SubtleCrypto> {
+    Ok(Reflect::get(&crypto()?, &"subtle".into()).map_err(js)?.unchecked_into())
+}
+
+fn crypto() -> Result<JsValue> {
+    Reflect::get(&js_sys::global(), &"crypto".into()).map_err(js)
+}
+
+fn random(n: u32) -> Result<Vec<u8>> {
+    let c = crypto()?;
+    let buf = Uint8Array::new_with_length(n);
+    let f: Function = Reflect::get(&c, &"getRandomValues".into()).map_err(js)?.unchecked_into();
+    f.call1(&c, &buf).map_err(js)?;
+    Ok(buf.to_vec())
+}
+
+fn random_uuid() -> Result<String> {
+    let c = crypto()?;
+    let f: Function = Reflect::get(&c, &"randomUUID".into()).map_err(js)?.unchecked_into();
+    f.call0(&c).map_err(js)?.as_string().ok_or_else(|| "uuid".into())
+}
+
+async fn sha256(data: &[u8]) -> Result<Vec<u8>> {
+    let p = subtle()?.digest_with_str_and_u8_array("SHA-256", data).map_err(js)?;
+    Ok(Uint8Array::new(&JsFuture::from(p).await.map_err(js)?).to_vec())
+}
+
+async fn verify_es256(point: &[u8], sig: &[u8; 64], data: &[u8]) -> Result<bool> {
+    let s = subtle()?;
+    let import: Object = JSON::parse(r#"{"name":"ECDSA","namedCurve":"P-256"}"#).map_err(js)?.unchecked_into();
+    let algo: Object = JSON::parse(r#"{"name":"ECDSA","hash":"SHA-256"}"#).map_err(js)?.unchecked_into();
+    let key = s
+        .import_key_with_object("raw", &Uint8Array::from(point), &import, false, &Array::of1(&"verify".into()))
+        .map_err(js)?;
+    let Ok(key) = JsFuture::from(key).await else { return Ok(false) }; // khóa hỏng
+    let key: CryptoKey = key.unchecked_into();
+    let ok = s
+        .verify_with_object_and_buffer_source_and_buffer_source(&algo, &key, &Uint8Array::from(&sig[..]), &Uint8Array::from(data))
+        .map_err(js)?;
+    Ok(JsFuture::from(ok).await.map_err(js)?.as_bool() == Some(true))
 }
 
 fn js(e: JsValue) -> worker::Error {

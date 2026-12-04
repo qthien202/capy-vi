@@ -14,8 +14,8 @@ pub fn Budget() -> impl IntoView {
         SyncStatus::Syncing => ("var(--drink)", "Đang đồng bộ…".to_string()),
         SyncStatus::Synced(at) => ("var(--mint)", format!("Đã đồng bộ lúc {}", time::hhmm(at))),
         SyncStatus::Offline => ("var(--soft)", "Đang offline — dữ liệu vẫn lưu trên máy".to_string()),
-        SyncStatus::SignedOut => ("var(--food)", "Hết phiên đăng nhập — dữ liệu vẫn lưu trên máy".to_string()),
-        SyncStatus::Locked => ("var(--food)", "Dữ liệu được mã hóa — mở khóa bằng Face ID / vân tay để đồng bộ".to_string()),
+        SyncStatus::SignedOut => ("var(--food)", "Chưa đăng nhập — dữ liệu chỉ lưu trên máy này".to_string()),
+        SyncStatus::Locked => ("var(--food)", format!("Dữ liệu được mã hóa — mở khóa bằng {} để đồng bộ", biometric())),
         SyncStatus::Failed(e) => ("var(--food)", format!("Lỗi đồng bộ: {e}")),
     };
 
@@ -43,24 +43,37 @@ pub fn Budget() -> impl IntoView {
                 <p>{move || status().1}</p>
                 <button class="btn press" type="button"
                     prop:disabled=move || state.sync.get() == SyncStatus::Syncing
-                    on:click=move |_| {
-                        // App trên MH chính có cookie riêng (không chung Safari): tải lại để Access
-                        // hiện trang đăng nhập ngay trong app, xong quay về đây.
-                        match state.sync.get_untracked() {
-                            SyncStatus::SignedOut => { let _ = window().location().reload(); }
-                            SyncStatus::Locked => sync::unlock(state),
-                            _ => sync::trigger(state),
-                        }
+                    on:click=move |_| match state.sync.get_untracked() {
+                        // Passkey phải được gọi ngay trong cú bấm (Safari iOS).
+                        SyncStatus::SignedOut | SyncStatus::Locked => sync::authenticate(state, false),
+                        _ => sync::trigger(state),
                     }>
                     {move || match state.sync.get() {
-                        SyncStatus::SignedOut => "Đăng nhập",
-                        SyncStatus::Locked => "Mở khóa",
-                        _ => "Đồng bộ",
+                        SyncStatus::SignedOut => format!("Đăng nhập bằng {}", biometric()),
+                        SyncStatus::Locked => format!("Mở khóa bằng {}", biometric()),
+                        _ => "Đồng bộ".to_string(),
                     }}
                 </button>
+                <Show when=move || state.sync.get() == SyncStatus::SignedOut>
+                    <button class="btn light press" type="button" on:click=move |_| sync::authenticate(state, true)>
+                        "Tạo tài khoản mới"
+                    </button>
+                </Show>
             </div>
         </section>
 
         <img class="rise" style="--d:200ms;align-self:center;margin-top:8px" src="/img/logo.png" alt="Capy Ví" width="210" height="70" />
+    }
+}
+
+/// Cách xác thực passkey trên máy này, để ghi đúng chữ trên nút.
+fn biometric() -> &'static str {
+    let ua = window().navigator().user_agent().unwrap_or_default();
+    if ua.contains("iPhone") || ua.contains("iPad") {
+        "Face ID"
+    } else if ua.contains("Android") {
+        "vân tay"
+    } else {
+        "passkey"
     }
 }

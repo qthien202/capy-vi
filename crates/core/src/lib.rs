@@ -4,11 +4,11 @@ pub mod category;
 pub mod expense;
 pub mod feed;
 pub mod id;
-pub mod jwt;
 pub mod money;
 pub mod receipt;
 pub mod stats;
 pub mod sync;
+pub mod webauthn;
 
 pub use category::Category;
 pub use expense::{Expense, Item};

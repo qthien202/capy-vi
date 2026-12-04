@@ -1,5 +1,6 @@
-// Mã hóa đầu-cuối. Khóa dữ liệu (AES-GCM 256) sinh trên máy; lên server chỉ có bản đã bọc bằng
-// khóa lấy từ passkey (WebAuthn PRF, mở bằng Face ID / vân tay). Server không đọc được dữ liệu.
+// Passkey: đăng nhập (server kiểm chữ ký) và mã hóa đầu-cuối trong cùng một lần Face ID / vân tay.
+// Khóa dữ liệu (AES-GCM 256) sinh trên máy; lên server chỉ có bản đã bọc bằng khóa lấy từ passkey
+// (WebAuthn PRF). Server không đọc được dữ liệu.
 // Trên máy: khóa giữ dạng CryptoKey không xuất được trong IndexedDB riêng, khỏi hỏi Face ID mỗi lần mở app.
 (() => {
   const enc = new TextEncoder();
@@ -13,6 +14,8 @@
     return btoa(s);
   };
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const b64u = (buf) => b64(new Uint8Array(buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (s) => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
 
   // Kho khóa: một database nhỏ, tách khỏi dữ liệu app.
   const store = (mode, run) =>
@@ -35,9 +38,8 @@
   // Khóa mới tạo, chỉ giữ trong bộ nhớ cho tới khi server đã lưu bản bọc (commit). Lưu lên server lỗi
   // thì bỏ: chưa có gì được mã hóa bằng nó, lần bấm sau tạo lại từ passkey đang chờ.
   let staged = null;
-  // Passkey đã tạo nhưng chưa lấy được khóa (đọc sẵn: lúc bấm không được chờ gì trước Face ID).
-  let pending = null;
-  load('pending').then((v) => { pending = v ?? null; }).catch(() => {});
+  // Passkey vừa dùng để đăng ký / đăng nhập và đầu ra PRF của nó (chỉ trong bộ nhớ).
+  let last = null;
   const dataKey = async () => (key ??= (await load('data')) ?? null);
 
   // Khóa bọc (AES-KW) dẫn xuất từ đầu ra PRF của passkey.
@@ -51,20 +53,6 @@
 
   const prfOf = (cred) => cred.getClientExtensionResults().prf?.results?.first;
 
-  const assert = async (ids) => {
-    const cred = await navigator.credentials.get({
-      publicKey: {
-        challenge: rand(32), // chỉ dùng để lấy khóa, không xác thực với server
-        rpId: location.hostname,
-        allowCredentials: ids.map((id) => ({ type: 'public-key', id: unb64(id) })),
-        userVerification: 'required',
-        extensions: { prf: { eval: { first: SALT } } },
-      },
-    });
-    const prf = prfOf(cred);
-    if (!prf) throw new Error('unsupported');
-    return { id: b64(new Uint8Array(cred.rawId)), prf };
-  };
 
   const keep = async (k) => {
     await save('data', k);
@@ -91,53 +79,69 @@
       if (staged?.slot !== slot) throw new Error('Khóa đã đổi, hãy mở khóa lại');
       await keep(staged.key);
       staged = null;
-      pending = null;
-      await save('pending', null);
     },
 
-    // Server không nhận slot: bỏ khóa mới (chưa mã hóa gì bằng nó). Passkey đang chờ giữ lại để thử lại;
-    // nếu là 409 (máy khác đã tạo khóa) thì lần sau đi nhánh mở khóa có sẵn, passkey này không còn dùng.
+    // Server không nhận slot: bỏ khóa mới (chưa mã hóa gì bằng nó).
     discard: async () => {
       staged = null;
     },
 
-    // slots: JSON `{user, slots:[{credential, wrapped}]}` từ GET /api/keys.
-    // Trả JSON slot mới cần POST /api/keys (lần đầu), hoặc null khi chỉ mở khóa.
+    // Tạo tài khoản: passkey mới (Face ID / vân tay). Trả JSON gửi POST /api/auth/register.
+    // Gọi ngay trong cử chỉ bấm, không await gì trước (Safari iOS).
+    signUp: async (challenge) => {
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge: unb64u(challenge),
+          rp: { id: location.hostname, name: 'Capy Ví' },
+          user: { id: rand(16), name: `Capy Ví · ${new Date().toLocaleDateString('vi-VN')}`, displayName: 'Capy Ví' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }], // ES256: iCloud Keychain, Google Password Manager
+          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+          attestation: 'none',
+          extensions: { prf: { eval: { first: SALT } } },
+        },
+      });
+      last = { id: b64u(cred.rawId), prf: prfOf(cred) ?? null, via: 'create' };
+      return JSON.stringify({
+        id: last.id,
+        client_data: b64u(cred.response.clientDataJSON),
+        attestation: b64u(cred.response.attestationObject),
+      });
+    },
+
+    // Đăng nhập: chọn passkey đã có trên máy / đồng bộ (iCloud, Google). Trả JSON gửi POST /api/auth/login.
+    signIn: async (challenge) => {
+      const cred = await navigator.credentials.get({
+        publicKey: {
+          challenge: unb64u(challenge),
+          rpId: location.hostname,
+          userVerification: 'required',
+          extensions: { prf: { eval: { first: SALT } } },
+        },
+      });
+      last = { id: b64u(cred.rawId), prf: prfOf(cred) ?? null, via: 'get' };
+      return JSON.stringify({
+        id: last.id,
+        client_data: b64u(cred.response.clientDataJSON),
+        authenticator_data: b64u(cred.response.authenticatorData),
+        signature: b64u(cred.response.signature),
+      });
+    },
+
+    // Sau đăng ký / đăng nhập: mở khóa dữ liệu bằng PRF của passkey vừa dùng.
+    // keysJson = GET /api/keys. Trả JSON slot mới cần POST /api/keys (tài khoản chưa có khóa), hoặc null.
     unlock: async (keysJson) => {
-      const { user, slots } = JSON.parse(keysJson);
-      if (slots.length) {
-        const { id, prf } = await assert(slots.map((s) => s.credential));
-        const slot = slots.find((s) => s.credential === id);
+      const { slots } = JSON.parse(keysJson);
+      if (!last?.prf) throw new Error(last?.via === 'get' ? 'unsupported' : 'needs-prf');
+      const slot = slots.find((s) => s.credential === last.id);
+      if (slot) {
         const k = await crypto.subtle.unwrapKey(
-          'raw', unb64(slot.wrapped), await kek(prf), 'AES-KW', 'AES-GCM', false, ['encrypt', 'decrypt'],
+          'raw', unb64(slot.wrapped), await kek(last.prf), 'AES-KW', 'AES-GCM', false, ['encrypt', 'decrypt'],
         );
         await keep(k);
         return null;
       }
-      // Lần đầu: tạo passkey (gọi ngay, không await gì trước để giữ cử chỉ người dùng trên iOS).
-      // Có máy chỉ trả PRF khi đăng nhập → hỏi Face ID lần hai;
-      // nếu iOS chặn (mất cử chỉ người dùng) thì lần bấm sau dùng lại passkey đang chờ.
-      if (!pending) {
-        const cred = await navigator.credentials.create({
-          publicKey: {
-            challenge: rand(32),
-            rp: { id: location.hostname, name: 'Capy Ví' },
-            user: { id: rand(16), name: user, displayName: user },
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-            authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-            extensions: { prf: { eval: { first: SALT } } },
-          },
-        });
-        const ext = cred.getClientExtensionResults().prf;
-        if (ext && ext.enabled === false) throw new Error('unsupported');
-        pending = b64(new Uint8Array(cred.rawId));
-        // Giữ id passkey tới khi server nhận khóa: lưu lỗi thì lần bấm sau dùng lại, không tạo passkey mới.
-        await save('pending', pending);
-        const prf = prfOf(cred);
-        if (prf) return fresh(pending, prf);
-      }
-      const { prf } = await assert([pending]);
-      return fresh(pending, prf);
+      if (slots.length) throw new Error('other-passkey');
+      return fresh(last.id, last.prf);
     },
 
     // Mã hóa chuỗi (JSON khoản chi), gắn với id qua AAD (r:/p: tách khoản chi và ảnh) để server không tráo bản mã.

@@ -5,10 +5,11 @@
 .setting .budget-input { max-width: none; padding: 10px 16px; justify-content: flex-start; }
 .setting .budget-input input { text-align: left; }
 .setting .chips { justify-content: flex-start; }
-.sync-row { display: flex; align-items: center; gap: 12px; }
+/* Nút dài (đăng nhập / tạo tài khoản) tự xuống dòng và trải hết chiều ngang */
+.sync-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .sync-row .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: var(--c); flex: none; }
-.sync-row p { flex: 1; font-weight: 700; }
-.sync-row .btn { min-height: 44px; padding: 0 16px; font-size: calc(15rem / 17); }
+.sync-row p { flex: 1 1 150px; font-weight: 700; }
+.sync-row .btn { flex: 1 0 auto; min-height: 44px; padding: 0 16px; font-size: calc(15rem / 17); }
 
 /* Trạng thái trống dùng chung */
 .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 12px; text-align: center; font-weight: 700; color: var(--muted); }
