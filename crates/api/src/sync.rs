@@ -8,17 +8,17 @@ use crate::auth;
 
 /// Ghi theo last-write-wins ngay trong SQL; mỗi dòng được ghi nhận một `seq` mới.
 const UPSERT: &str = "
-INSERT INTO expenses (user_id, id, amount, category, note, spent_at, photo_id, updated_at, deleted, seq)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+INSERT INTO expenses (user_id, id, amount, category, note, spent_at, photo_id, updated_at, deleted, items, seq)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
         (SELECT COALESCE(MAX(seq), 0) + 1 FROM expenses WHERE user_id = ?1))
 ON CONFLICT (user_id, id) DO UPDATE SET
   amount = excluded.amount, category = excluded.category, note = excluded.note,
   spent_at = excluded.spent_at, photo_id = excluded.photo_id,
-  updated_at = excluded.updated_at, deleted = excluded.deleted, seq = excluded.seq
+  updated_at = excluded.updated_at, deleted = excluded.deleted, items = excluded.items, seq = excluded.seq
 WHERE excluded.updated_at > expenses.updated_at";
 
 const PULL: &str = "
-SELECT id, amount, category, note, spent_at, photo_id, updated_at, deleted, seq
+SELECT id, amount, category, note, spent_at, photo_id, updated_at, deleted, items, seq
 FROM expenses WHERE user_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3";
 
 /// Dòng D1: số là f64 phía JS, `deleted` là 0/1.
@@ -32,6 +32,8 @@ struct Row {
     photo_id: Option<String>,
     updated_at: f64,
     deleted: f64,
+    /// JSON `Vec<Item>`
+    items: String,
     seq: f64,
 }
 
@@ -71,7 +73,7 @@ pub async fn handle(mut req: Request, ctx: RouteContext<()>) -> Result<Response>
     Response::from_json(&SyncResponse { cursor, changes })
 }
 
-fn upsert_args(user: &str, e: &Expense) -> [JsValue; 9] {
+fn upsert_args(user: &str, e: &Expense) -> [JsValue; 10] {
     [
         user.into(),
         e.id.as_str().into(),
@@ -82,6 +84,7 @@ fn upsert_args(user: &str, e: &Expense) -> [JsValue; 9] {
         e.photo_id.as_deref().map_or(JsValue::NULL, JsValue::from),
         (e.updated_at as f64).into(),
         (u8::from(e.deleted) as f64).into(),
+        serde_json::to_string(&e.items).unwrap_or_else(|_| "[]".into()).into(),
     ]
 }
 
@@ -96,6 +99,7 @@ impl From<Row> for Expense {
             photo_id: r.photo_id,
             updated_at: r.updated_at as i64,
             deleted: r.deleted != 0.0,
+            items: serde_json::from_str(&r.items).unwrap_or_default(),
         }
     }
 }
