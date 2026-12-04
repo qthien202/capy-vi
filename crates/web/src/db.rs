@@ -122,6 +122,15 @@ pub async fn save_photo(id: &str, blob: &Blob) -> Res<()> {
     Ok(())
 }
 
+/// Ảnh tải từ server: lưu vào máy nhưng không tải lên lại.
+pub async fn cache_photo(id: &str, blob: &Blob) -> Res<()> {
+    let db = db().await?;
+    let tx = db.transaction(&[PHOTOS], TransactionMode::ReadWrite).map_err(err)?;
+    tx.store(PHOTOS).map_err(err)?.put(blob, Some(&id.into())).await.map_err(err)?;
+    tx.done().await.map_err(err)?;
+    Ok(())
+}
+
 pub async fn photo(id: &str) -> Res<Option<Blob>> {
     let db = db().await?;
     let tx = db.transaction(&[PHOTOS], TransactionMode::ReadOnly).map_err(err)?;

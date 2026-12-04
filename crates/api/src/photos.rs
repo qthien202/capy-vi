@@ -5,6 +5,7 @@ use worker::{Headers, Request, Response, Result, RouteContext};
 use crate::auth;
 
 /// Khóa KV tách theo người dùng: `<email>/<uuid>.jpg`. Id đã được kiểm tra là UUID.
+/// Nội dung là ảnh JPEG đã mã hóa ở client: server không đọc được, chỉ giới hạn kích thước.
 fn key(user: &str, ctx: &RouteContext<()>) -> std::result::Result<String, Result<Response>> {
     match ctx.param("id") {
         Some(photo) if id::is_valid(photo) => Ok(format!("{user}/{photo}.jpg")),
@@ -20,9 +21,6 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
     let bytes = req.bytes().await?;
     if bytes.len() > MAX_PHOTO_BYTES {
         return Response::error("Ảnh quá lớn — hãy nén trước khi tải lên", 413);
-    }
-    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        return Response::error("Chỉ nhận ảnh JPEG", 415);
     }
 
     // ponytail: Workers KV (free 1 GB, 1.000 lần ghi/ngày, không cần thẻ) thay R2; ảnh không đổi
@@ -41,7 +39,7 @@ pub async fn get(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     };
 
     let headers = Headers::new();
-    headers.set("Content-Type", "image/jpeg")?;
+    headers.set("Content-Type", "application/octet-stream")?;
     // Ảnh không bao giờ đổi nội dung (id mới cho mỗi ảnh) → cache vĩnh viễn trên máy.
     headers.set("Cache-Control", "private, max-age=31536000, immutable")?;
     Ok(Response::from_bytes(bytes)?.with_headers(headers))

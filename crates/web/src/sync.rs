@@ -1,7 +1,8 @@
 //! Đồng bộ nền với Worker: đẩy ảnh → đẩy khoản chi → kéo thay đổi từ máy khác.
 //! Mọi lỗi mạng chỉ làm đổi trạng thái; dữ liệu vẫn an toàn trong IndexedDB và thử lại lần sau.
+//! Mọi thứ rời máy đều đã mã hóa (`vault`); máy chưa có khóa thì dừng ở trạng thái `Locked`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use capy_core::sync::{MAX_CHANGES, PAGE_SIZE, SyncRequest, SyncResponse};
 use leptos::prelude::*;
@@ -11,16 +12,20 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{Request, RequestInit, RequestRedirect, Response};
 
 use crate::state::{AppState, SyncStatus};
-use crate::{db, prefs, time};
+use crate::{db, prefs, time, vault};
 
 thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     static AGAIN: Cell<bool> = const { Cell::new(false) };
+    /// `GET /api/keys` lấy sẵn lúc gặp `Locked`: bấm nút là gọi passkey ngay, không chờ mạng
+    /// (Safari chỉ cho mở Face ID trong cử chỉ người dùng).
+    static KEYS: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 enum Error {
     Offline,
     SignedOut,
+    Locked,
     Server(u16),
     Local(String),
 }
@@ -45,6 +50,7 @@ pub fn trigger(state: AppState) {
                 Ok(()) => SyncStatus::Synced(time::now()),
                 Err(Error::Offline) => SyncStatus::Offline,
                 Err(Error::SignedOut) => SyncStatus::SignedOut,
+                Err(Error::Locked) => SyncStatus::Locked,
                 Err(Error::Server(code)) => SyncStatus::Failed(format!("Máy chủ báo lỗi {code}")),
                 Err(Error::Local(e)) => SyncStatus::Failed(e),
             };
@@ -57,7 +63,61 @@ pub fn trigger(state: AppState) {
     });
 }
 
+/// Bấm "Mở khóa bằng Face ID": lấy / tạo khóa dữ liệu bằng passkey rồi đồng bộ.
+pub fn unlock(state: AppState) {
+    let Some(keys) = KEYS.with(|k| k.borrow().clone()) else {
+        trigger(state); // chưa lấy được danh sách khóa (vd. vừa offline) → thử lại từ đầu
+        return;
+    };
+    // Khóa nút ngay (đồng bộ, vẫn trong cử chỉ người dùng): bấm hai lần không tạo hai khóa.
+    state.sync.set(SyncStatus::Syncing);
+    spawn_local(async move {
+        let status = match vault::unlock(&keys).await {
+            Ok(None) => None,
+            // Khóa mới chỉ được giữ trên máy khi server đã lưu bản bọc: không bao giờ mã hóa bằng
+            // một khóa mà máy khác không mở được.
+            Ok(Some(slot)) => match call("POST", "/api/keys", Some(slot.clone().into()), true).await {
+                Ok(_) => match vault::commit(&slot).await {
+                    Ok(()) => None,
+                    Err(e) => Some(SyncStatus::Failed(e)),
+                },
+                Err(e) => {
+                    vault::discard().await;
+                    Some(match e {
+                        Error::SignedOut => SyncStatus::SignedOut,
+                        Error::Offline => SyncStatus::Offline,
+                        // Máy khác vừa tạo khóa trước: lấy lại danh sách, lần bấm sau mở bằng khóa đó.
+                        Error::Server(409) => SyncStatus::Locked,
+                        _ => SyncStatus::Failed("Không lưu được khóa lên máy chủ".into()),
+                    })
+                }
+            },
+            Err(e) if e == "unsupported" => Some(SyncStatus::Failed("Máy này chưa hỗ trợ passkey mã hóa (cần iOS 18 / Android mới)".into())),
+            // Hủy Face ID, hoặc iOS cần bấm lại lần nữa sau khi tạo passkey.
+            Err(_) => Some(SyncStatus::Locked),
+        };
+        match status {
+            Some(SyncStatus::Locked) => {
+                KEYS.with(|k| k.borrow_mut().take());
+                trigger(state); // lấy lại danh sách khóa mới nhất
+            }
+            Some(s) => state.sync.set(s),
+            None => {
+                KEYS.with(|k| k.borrow_mut().take());
+                trigger(state);
+            }
+        }
+    });
+}
+
 async fn run(state: AppState) -> Result<(), Error> {
+    if !vault::ready().await {
+        let res = call("GET", "/api/keys", None, false).await?;
+        let text = JsFuture::from(res.text().map_err(js)?).await.map_err(js)?;
+        KEYS.with(|k| *k.borrow_mut() = text.as_string());
+        return Err(Error::Locked);
+    }
+    let mut unreadable = 0;
     loop {
         // Ảnh trước khoản chi, mỗi vòng: máy khác kéo khoản chi về là có ảnh để tải.
         push_photos().await?;
@@ -71,7 +131,11 @@ async fn run(state: AppState) -> Result<(), Error> {
             }
         }
 
-        let body = serde_json::to_string(&SyncRequest { since: prefs::sync_cursor(), changes: changes.clone() })
+        let mut sealed = Vec::with_capacity(changes.len());
+        for e in &changes {
+            sealed.push(vault::seal(e).await?);
+        }
+        let body = serde_json::to_string(&SyncRequest { since: prefs::sync_cursor(), changes: sealed })
             .map_err(|e| e.to_string())?;
         let res = call("POST", "/api/sync", Some(body.into()), true).await?;
         let text = JsFuture::from(res.text().map_err(js)?).await.map_err(js)?;
@@ -82,7 +146,12 @@ async fn run(state: AppState) -> Result<(), Error> {
             db::ack_sent(sent).await?;
         }
         let pulled = res.changes.len();
-        for incoming in res.changes {
+        for record in res.changes {
+            // Không mở được (khóa khác / hỏng): bỏ qua dòng đó, không chặn cả lượt, nhưng báo ra.
+            let Some(incoming) = vault::open(&record).await else {
+                unreadable += 1;
+                continue;
+            };
             if db::merge_incoming(&incoming).await? {
                 state.put_local(incoming);
             }
@@ -90,7 +159,10 @@ async fn run(state: AppState) -> Result<(), Error> {
         prefs::set_sync_cursor(res.cursor);
 
         if pulled < PAGE_SIZE && db::outbox().await?.is_empty() {
-            return Ok(());
+            return match unreadable {
+                0 => Ok(()),
+                n => Err(Error::Local(format!("{n} khoản trên máy chủ không mở được hoặc bị hỏng"))),
+            };
         }
     }
 }
@@ -101,7 +173,8 @@ async fn push_photos() -> Result<(), Error> {
             db::photo_outbox_done(&id).await?;
             continue;
         };
-        match call("PUT", &format!("/api/photos/{id}"), Some(blob.into()), false).await {
+        let sealed = vault::seal_blob(&blob, &id).await?;
+        match call("PUT", &format!("/api/photos/{id}"), Some(sealed.into()), false).await {
             Ok(_) => db::photo_outbox_done(&id).await?,
             // Ảnh hỏng/không hợp lệ: thử lại cũng vô ích, bỏ khỏi hàng chờ (ảnh vẫn còn trên máy).
             Err(Error::Server(413 | 415 | 400)) => db::photo_outbox_done(&id).await?,
@@ -112,6 +185,15 @@ async fn push_photos() -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Ảnh chụp từ máy khác: tải bản mã, giải mã, cất vào máy (không đưa vào hàng chờ tải lên).
+pub async fn fetch_photo(id: &str) -> Option<web_sys::Blob> {
+    let res = call("GET", &format!("/api/photos/{id}"), None, false).await.ok()?;
+    let sealed: web_sys::Blob = JsFuture::from(res.blob().ok()?).await.ok()?.dyn_into().ok()?;
+    let blob = vault::open_blob(&sealed, id).await?;
+    let _ = db::cache_photo(id, &blob).await;
+    Some(blob)
 }
 
 async fn call(method: &str, path: &str, body: Option<JsValue>, json: bool) -> Result<Response, Error> {
