@@ -4,6 +4,9 @@
 
 use std::cell::{Cell, RefCell};
 
+use std::time::Duration;
+
+use leptos::prelude::set_timeout;
 use capy_core::sync::{MAX_CHANGES, PAGE_SIZE, SyncRequest, SyncResponse};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -17,6 +20,8 @@ use crate::{db, prefs, time, vault};
 thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     static AGAIN: Cell<bool> = const { Cell::new(false) };
+    /// Đã hẹn một lượt đồng bộ lại sau 429.
+    static RETRY: Cell<bool> = const { Cell::new(false) };
     /// Challenge đăng nhập lấy sẵn (giá trị, lúc lấy).
     static CHALLENGE: RefCell<Option<(String, i64)>> = const { RefCell::new(None) };
     /// Tài khoản đang đăng nhập nhưng máy chưa có khóa (Locked): "Mở khóa" phải ra đúng tài khoản này.
@@ -57,6 +62,22 @@ pub fn trigger(state: AppState) {
                 Err(Error::Offline) => SyncStatus::Offline,
                 Err(Error::SignedOut) => SyncStatus::SignedOut,
                 Err(Error::Locked) => SyncStatus::Locked,
+                // Hạn mức chung (đăng ký mở): dữ liệu vẫn trên máy, gửi tiếp ở lần sau.
+                // Hạn mức ngày reset lúc 0 giờ UTC = 7 giờ sáng ở VN.
+                Err(Error::Server(403)) => SyncStatus::Failed("Đã đồng bộ hết hạn mức hôm nay — dữ liệu vẫn trên máy, tiếp tục sau 7 giờ sáng".into()),
+                // Gọi quá dồn dập (vd. chụp liền mấy khoản): không phải lỗi, tự thử lại sau một phút.
+                Err(Error::Server(429)) => {
+                    if !RETRY.with(|r| r.replace(true)) {
+                        set_timeout(
+                            move || {
+                                RETRY.with(|r| r.set(false));
+                                trigger(state);
+                            },
+                            Duration::from_secs(60),
+                        );
+                    }
+                    SyncStatus::Waiting
+                }
                 Err(Error::Server(code)) => SyncStatus::Failed(format!("Máy chủ báo lỗi {code}")),
                 Err(Error::Local(e)) => SyncStatus::Failed(e),
             };
@@ -75,6 +96,10 @@ pub fn trigger(state: AppState) {
 /// Lấy sẵn challenge đăng nhập: lúc bấm phải gọi passkey ngay (Safari iOS chỉ cho mở Face ID trong
 /// cử chỉ người dùng), không kịp chờ mạng. Challenge sống 5 phút trên server.
 fn prefetch_challenge() {
+    // Còn challenge mới lấy (< 2 phút) thì thôi, khỏi gọi lại mỗi lượt đồng bộ.
+    if CHALLENGE.with(|c| c.borrow().as_ref().is_some_and(|(_, at)| time::now() - at < 2 * 60_000)) {
+        return;
+    }
     spawn_local(async {
         let Ok(res) = call("GET", "/api/auth/challenge", None, false).await else { return };
         let ch = json_field(res, "challenge").await;
@@ -117,6 +142,7 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
     let status = |e: Error| match e {
         Error::Offline => Some(SyncStatus::Offline),
         Error::SignedOut => Some(SyncStatus::SignedOut),
+        Error::Server(429) => failed("Thao tác quá nhanh, thử lại sau một phút"),
         _ => failed("Máy chủ đang lỗi, thử lại sau"),
     };
 
@@ -137,8 +163,9 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
                 return Err(failed("Passkey này thuộc tài khoản khác — hãy chọn passkey của tài khoản đang dùng"));
             }
         }
-        // Đăng ký chỉ trả 403 khi đã đủ số tài khoản (call() gộp 401/403 thành SignedOut).
-        Err(Error::SignedOut) if new_account => return Err(failed("Capy Ví đã đủ số tài khoản, chưa nhận thêm người mới")),
+        // 403: đăng ký = đủ số tài khoản / đủ người mới hôm nay; đăng nhập = quá số lần trong ngày.
+        Err(Error::Server(403)) if new_account => return Err(failed("Capy Ví tạm chưa nhận thêm người mới, thử lại sau 7 giờ sáng")),
+        Err(Error::Server(403)) => return Err(failed("Hôm nay đã đăng nhập quá nhiều lần, thử lại sau 7 giờ sáng")),
         Err(Error::SignedOut) => return Err(failed("Passkey này chưa gắn với tài khoản nào — hãy tạo tài khoản")),
         Err(Error::Server(400 | 409)) => return Err(failed("Passkey không hợp lệ, hãy thử lại")),
         Err(e) => return Err(status(e)),
@@ -177,9 +204,13 @@ async fn run(state: AppState) -> Result<(), Error> {
         return Err(Error::Locked);
     }
     let mut unreadable = 0;
+    let mut photos_waiting = false;
     loop {
         // Ảnh trước khoản chi, mỗi vòng: máy khác kéo khoản chi về là có ảnh để tải.
-        push_photos().await?;
+        // Hết lượt ảnh thì thôi gửi ảnh trong lượt này (không gửi lại rồi bị từ chối mỗi vòng).
+        if !photos_waiting {
+            photos_waiting = !push_photos().await?;
+        }
         let ids = db::outbox().await?;
         let mut changes = Vec::new();
         for id in ids.iter().take(MAX_CHANGES) {
@@ -219,6 +250,7 @@ async fn run(state: AppState) -> Result<(), Error> {
 
         if pulled < PAGE_SIZE && db::outbox().await?.is_empty() {
             return match unreadable {
+                0 if photos_waiting => Err(Error::Local("Đã tải đủ ảnh cho phép — ảnh còn lại vẫn trên máy, gửi sau".into())),
                 0 => Ok(()),
                 n => Err(Error::Local(format!("{n} khoản trên máy chủ không mở được hoặc bị hỏng"))),
             };
@@ -226,7 +258,8 @@ async fn run(state: AppState) -> Result<(), Error> {
     }
 }
 
-async fn push_photos() -> Result<(), Error> {
+/// `Ok(false)` = còn ảnh phải chờ vì hết hạn mức ảnh (403).
+async fn push_photos() -> Result<bool, Error> {
     for id in db::photo_outbox().await? {
         let Some(blob) = db::photo(&id).await? else {
             db::photo_outbox_done(&id).await?;
@@ -240,10 +273,13 @@ async fn push_photos() -> Result<(), Error> {
             // Lỗi phía server (vd. KV hết dung lượng / quota ghi trong ngày): giữ ảnh trong hàng chờ,
             // thử lại lượt sau; không để ảnh chặn đồng bộ số liệu.
             Err(Error::Server(500..)) => break,
+            // Hết hạn mức ảnh: khoản chi vẫn đồng bộ, ảnh chờ. Gọi quá nhanh: thử lại lượt sau.
+            Err(Error::Server(403)) => return Ok(false),
+            Err(Error::Server(429)) => break,
             Err(e) => return Err(e),
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Ảnh chụp từ máy khác: tải bản mã, giải mã, cất vào máy (không đưa vào hàng chờ tải lên).
@@ -271,7 +307,7 @@ async fn call(method: &str, path: &str, body: Option<JsValue>, json: bool) -> Re
     let resp: Response = resp.dyn_into().map_err(js)?;
     match resp.status() {
         200..=299 => Ok(resp),
-        0 | 401 | 403 => Err(Error::SignedOut), // 0 = opaque redirect
+        0 | 401 => Err(Error::SignedOut), // 0 = opaque redirect
         code => Err(Error::Server(code)),
     }
 }

@@ -14,6 +14,8 @@ pub enum SyncStatus {
     Syncing,
     Synced(i64),
     Offline,
+    /// Máy chủ bảo gọi chậm lại (429): tự thử lại sau một phút.
+    Waiting,
     SignedOut,
     /// Máy chưa có khóa mã hóa: cần mở bằng passkey (Face ID).
     Locked,

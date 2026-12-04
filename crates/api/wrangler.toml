@@ -17,9 +17,50 @@ directory = "../web/dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# Số tài khoản tối đa (đăng ký mở): mọi người dùng chung hạn mức free của D1/KV.
+# Đăng ký mở cho mọi người, nhưng mọi người dùng chung gói free mỗi ngày (reset 0 giờ UTC):
+# D1 100.000 dòng ghi + 5 triệu dòng đọc, KV 1.000 lượt ghi + 100.000 lượt đọc + 1 GB.
+# Trường hợp xấu nhất mỗi tài khoản / ngày:
+#   ghi D1 ≈ 100 thay đổi × 3 + 100 (bộ đếm) + 100 (bộ đếm tải về) + 30 ảnh × 3 + 10 đăng nhập × 8 ≈ 670
+#   đọc D1 ≈ 10.000 dòng tải về + 5 lần đồng bộ/phút × 1.440 × ~3 ≈ 32.000
+# × MAX_USERS 120 ≈ 80.000 dòng ghi và 3,9 triệu dòng đọc: vẫn dưới hạn mức dù mọi tài khoản phá.
+# KV: 900 ảnh/ngày cho cả app; tải ảnh về đi qua cache nên không tốn lượt đọc KV khi tải lại.
+# Lên gói Workers Paid thì nâng các số này. Secret: `wrangler secret put AUTH_SECRET` (chuỗi ngẫu nhiên).
 [vars]
-MAX_USERS = "20"
+MAX_USERS = "120"
+SIGNUPS_PER_DAY = "20"
+SIGNUPS_PER_IP = "10"
+LOGINS_PER_DAY = "10"
+RECORDS_PER_DAY = "100"
+PULL_ROWS_PER_DAY = "10000"
+PHOTOS_PER_DAY = "30"
+PHOTOS_TOTAL = "1000"
+PHOTOS_ALL_PER_DAY = "900"
+
+# Giới hạn tần suất (đếm trong bộ nhớ của Cloudflare, không tốn lượt ghi D1). namespace_id là số tùy
+# chọn, duy nhất trong tài khoản Cloudflare.
+# Đăng ký / đăng nhập theo IP (IPv6 theo /64).
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+# API khác (khóa, tải ảnh lên) theo tài khoản.
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
+# Tải ảnh về: máy mới mở Feed tải nhiều ảnh một lúc (đi qua cache, không tốn lượt đọc KV khi tải lại).
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }
+
+# Đồng bộ theo tài khoản: mỗi lần tải về đến 500 dòng.
+[[ratelimits]]
+name = "SYNC_LIMIT"
+namespace_id = "1004"
+simple = { limit = 5, period = 60 }
 
 [[d1_databases]]
 binding = "DB"
