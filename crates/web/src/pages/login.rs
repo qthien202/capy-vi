@@ -1,6 +1,6 @@
 //! Đăng nhập / tạo tài khoản bằng passkey (Face ID / vân tay), hiện ngay khi mở app nếu chưa đăng nhập.
-//! Tên đăng nhập: bắt buộc khi tạo tài khoản (cũng là tên passkey trong ứng dụng Mật khẩu);
-//! khi đăng nhập thì không bắt buộc (bảng passkey của máy đã hiện tên), gõ vào thì phải khớp.
+//! Gõ tên đăng nhập trước rồi mới Face ID: tạo tài khoản (tên cũng là tên passkey trong ứng dụng
+//! Mật khẩu) hay đăng nhập (passkey chọn phải thuộc đúng tên đó) đều vậy.
 
 use capy_core::id;
 use leptos::prelude::*;
@@ -41,18 +41,27 @@ pub fn Login() -> impl IntoView {
     };
 
     // Passkey phải được gọi ngay trong cú bấm (Safari iOS): kiểm tên xong là gọi luôn, không chờ gì.
+    // Gõ tên trước rồi mới Face ID (cả đăng nhập lẫn tạo tài khoản). Mở khóa thì không cần tên.
     // Đăng nhập xong là vào app ngay, không chờ kết quả lượt đồng bộ sau đó.
+    let go = move |new_account: bool, home: Box<dyn FnOnce()>| {
+        if locked() {
+            return sync::authenticate(state, false, String::new(), home);
+        }
+        match id::username(&name.get_untracked()) {
+            Some(n) => {
+                name.set(n.clone());
+                sync::authenticate(state, new_account, n, home);
+            }
+            None => state.sync.set(SyncStatus::Failed(
+                if name.get_untracked().trim().is_empty() { "Nhập tên đăng nhập trước nhé" } else { "Tên đăng nhập 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới" }.into(),
+            )),
+        }
+    };
     let sign_in = {
         let home = home.clone();
-        move |_| sync::authenticate(state, false, name.get_untracked().trim().to_string(), home.clone())
+        move |_| go(false, Box::new(home.clone()))
     };
-    let sign_up = move |_| match id::username(&name.get_untracked()) {
-        Some(n) => {
-            name.set(n.clone());
-            sync::authenticate(state, true, n, home.clone());
-        }
-        None => state.sync.set(SyncStatus::Failed("Tên đăng nhập 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới".into())),
-    };
+    let sign_up = move |_| go(true, Box::new(home.clone()));
 
     view! {
         <section class="login">
@@ -65,7 +74,9 @@ pub fn Login() -> impl IntoView {
             <Show when=move || !locked()>
                 <label class="field toy rise" style="--d:140ms">
                     <span>"Tên đăng nhập"</span>
-                    <input type="text" name="username" autocomplete="username" autocapitalize="none"
+                    // autocomplete="off": tên là "username" thì iOS tự bật bảng passkey ngay khi chạm vào ô,
+                    // chưa kịp gõ. Passkey chỉ được gọi khi bấm nút.
+                    <input type="text" name="capy-name" autocomplete="off" autocapitalize="none" enterkeyhint="go"
                         spellcheck="false" maxlength="24" placeholder="vd. thien.capy"
                         prop:value=name on:input=move |ev| name.set(event_target_value(&ev)) />
                 </label>
