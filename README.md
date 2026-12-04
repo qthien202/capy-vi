@@ -16,7 +16,6 @@ crates/
   web/   Leptos → WASM app (Trunk): pages/, components/, db.rs (IndexedDB), camera.rs, sync.rs
          functions/api/[[path]].js forwards /api/* to the Worker (Pages Function)
   api/   Cloudflare Worker: /api/sync (D1), /api/photos/:id (KV), migrations/
-prototype/  HTML design prototype
 ```
 
 ## Run locally
@@ -39,9 +38,9 @@ cd crates/api
 npx wrangler d1 create capy-vi                 # copy database_id into wrangler.toml
 npx wrangler kv namespace create PHOTOS        # copy the id into [[kv_namespaces]] in wrangler.toml
 npx wrangler d1 migrations apply capy-vi --remote
+(cd ../web && trunk build --release)           # build first: wrangler.toml [assets] points at web/dist
 npx wrangler deploy                            # API Worker (no public workers.dev URL)
-cd ../web && trunk build --release
-npx wrangler pages deploy --branch main        # app at https://capy-vi.pages.dev
+cd ../web && npx wrangler pages deploy --branch main   # app at https://capy-vi.pages.dev
 ```
 
 Turn on sign-in: **Zero Trust → Access → Applications → Add (Self-hosted)** for `capy-vi.pages.dev`
