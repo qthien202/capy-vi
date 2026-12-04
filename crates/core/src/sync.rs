@@ -57,7 +57,7 @@ pub struct Keys {
 }
 
 /// Giới hạn một lần gửi để vừa giới hạn batch của D1.
-pub const MAX_CHANGES: usize = 200;
+pub const MAX_CHANGES: usize = 50;
 
 /// Số dòng tối đa server trả mỗi lần; nhận đủ số này thì client gọi tiếp.
 pub const PAGE_SIZE: usize = 500;
@@ -66,7 +66,7 @@ pub const PAGE_SIZE: usize = 500;
 pub const MAX_RECORD_DATA: usize = 64 * 1024;
 
 /// Ảnh sau khi nén ở client khoảng 200 KB (cộng 28 byte mã hóa); quá mức này coi như chưa nén.
-pub const MAX_PHOTO_BYTES: usize = 1024 * 1024;
+pub const MAX_PHOTO_BYTES: usize = 512 * 1024;
 
 #[cfg(test)]
 mod tests {

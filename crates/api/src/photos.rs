@@ -22,10 +22,13 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
     if bytes.len() > MAX_PHOTO_BYTES {
         return Response::error("Ảnh quá lớn — hãy nén trước khi tải lên", 413);
     }
-    // KV free chỉ có 1.000 lượt ghi/ngày cho mọi người: chia phần, không ai dùng hết một mình.
-    let max = ctx.var("PHOTOS_PER_DAY").ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(30);
-    if !auth::take_quota(&ctx.d1("DB")?, &format!("photo:{user}"), max).await? {
-        return Response::error("Hôm nay đã tải đủ ảnh, ảnh còn lại sẽ gửi vào ngày mai", 429);
+    // KV free chỉ có 1.000 lượt ghi/ngày và 1 GB cho mọi người: chia phần, không ai dùng hết một mình.
+    // 403 = hết hạn mức (ảnh ở lại máy, gửi sau); 429 = gọi quá nhanh.
+    let db = ctx.d1("DB")?;
+    if !auth::take_quota(&db, &format!("photo:{user}"), auth::var_u32(&ctx, "PHOTOS_PER_DAY", 30), 1).await?
+        || !auth::take_lifetime(&db, &format!("photos:{user}"), auth::var_u32(&ctx, "PHOTOS_TOTAL", 1000), 1).await?
+    {
+        return Response::error("Đã tải đủ ảnh cho phép, ảnh còn lại vẫn ở trên máy", 403);
     }
 
     // ponytail: Workers KV (free 1 GB, 1.000 lần ghi/ngày, không cần thẻ) thay R2; ảnh không đổi
@@ -35,7 +38,7 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
 }
 
 pub async fn get(req: Request, ctx: RouteContext<()>) -> Result<Response> {
-    let key = match auth::user(&req, &ctx).await.and_then(|u| key(&u, &ctx)) {
+    let key = match auth::user_limited(&req, &ctx, "READ_LIMIT").await.and_then(|u| key(&u, &ctx)) {
         Ok(k) => k,
         Err(resp) => return resp,
     };

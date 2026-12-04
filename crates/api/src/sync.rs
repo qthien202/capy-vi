@@ -51,6 +51,11 @@ pub async fn handle(mut req: Request, ctx: RouteContext<()>) -> Result<Response>
         })
         .collect::<Result<Vec<_>>>()?;
     if !stmts.is_empty() {
+        // D1 free: 100.000 dòng ghi/ngày cho mọi người (mỗi khoản ≈ 3 dòng: bảng + 2 chỉ mục).
+        let max = auth::var_u32(&ctx, "RECORDS_PER_DAY", 200);
+        if !auth::take_quota(&db, &format!("records:{user}"), max, stmts.len() as u32).await? {
+            return Response::error("Hôm nay đã gửi đủ thay đổi, phần còn lại gửi vào ngày mai", 403);
+        }
         db.batch(stmts).await?; // batch chạy trong một transaction
     }
 
