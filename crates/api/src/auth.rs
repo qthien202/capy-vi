@@ -1,7 +1,7 @@
 //! Đăng nhập bằng passkey (WebAuthn), không email, không mật khẩu.
 //!
 //! - `GET  /api/auth/challenge`: challenge dùng một lần (5 phút), lưu trong D1.
-//! - `POST /api/auth/register`: tạo tài khoản mới từ passkey vừa tạo (đã đăng nhập thì gắn thêm passkey).
+//! - `POST /api/auth/register`: tạo tài khoản mới từ passkey vừa tạo (tối đa `MAX_USERS` tài khoản).
 //! - `POST /api/auth/login`: kiểm chữ ký ES256 của passkey bằng khóa công khai đã lưu.
 //! - `POST /api/auth/logout`.
 //!
@@ -97,18 +97,24 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
         return Response::error("Passkey không hợp lệ", 400);
     }
 
-    // Đang đăng nhập → gắn thêm passkey vào tài khoản đó; chưa → tài khoản mới.
-    let (user, new) = match session_user(&req, &db).await? {
-        Some(u) => (u, false),
-        None => (random_uuid()?, true),
-    };
-    let t = now() as f64;
-    let mut stmts = Vec::new();
-    if new {
-        stmts.push(db.prepare("INSERT INTO users (id, created_at) VALUES (?1, ?2)").bind(&[user.as_str().into(), t.into()])?);
+    let taken = db.prepare("SELECT 1 AS x FROM credentials WHERE id = ?1").bind(&[cred_id.as_str().into()])?;
+    if taken.first::<serde_json::Value>(None).await?.is_some() {
+        return Response::error("Passkey này đã được đăng ký", 409);
     }
-    stmts.push(
-        db.prepare("INSERT OR IGNORE INTO credentials (id, user_id, public_key, sign_count, created_at) VALUES (?1, ?2, ?3, ?4, ?5)")
+
+    // Luôn là tài khoản mới, có trần số tài khoản: mọi người dùng chung hạn mức free (KV 1000 lượt ghi/ngày).
+    // Đầy thì cả lệnh không ghi gì (credential chỉ được thêm khi user vừa được tạo).
+    let max: f64 = ctx.var("MAX_USERS").ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(20.0);
+    let user = random_uuid()?;
+    let t = now() as f64;
+    let results = db
+        .batch(vec![
+            db.prepare("INSERT INTO users (id, created_at) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM users) < ?3")
+                .bind(&[user.as_str().into(), t.into(), max.into()])?,
+            db.prepare(
+                "INSERT OR IGNORE INTO credentials (id, user_id, public_key, sign_count, created_at)
+                 SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)",
+            )
             .bind(&[
                 cred_id.as_str().into(),
                 user.as_str().into(),
@@ -116,10 +122,13 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
                 (auth.sign_count as f64).into(),
                 t.into(),
             ])?,
-    );
-    let results = db.batch(stmts).await?;
-    let added = results.last().and_then(|r| r.meta().ok().flatten()).and_then(|m| m.changes);
-    if added == Some(0) {
+        ])
+        .await?;
+    let changes = |i: usize| results.get(i).and_then(|r| r.meta().ok().flatten()).and_then(|m| m.changes);
+    if changes(0) != Some(1) {
+        return Response::error("Capy Ví đã đủ số tài khoản, chưa nhận thêm người mới", 403);
+    }
+    if changes(1) != Some(1) {
         return Response::error("Passkey này đã được đăng ký", 409);
     }
     start_session(&db, &user).await
@@ -207,7 +216,7 @@ async fn check_client(req: &Request, db: &D1Database, client_data: &str, kind: &
         return Ok(false);
     };
     let url = req.url()?;
-    if client.kind != kind || client.origin != url.origin().ascii_serialization() {
+    if client.kind != kind || client.cross_origin || client.origin != url.origin().ascii_serialization() {
         return Ok(false);
     }
     let used = db

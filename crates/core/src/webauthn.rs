@@ -46,6 +46,9 @@ pub struct ClientData {
     pub kind: String,
     pub challenge: String,
     pub origin: String,
+    /// Passkey gọi từ iframe trang khác.
+    #[serde(rename = "crossOrigin", default)]
+    pub cross_origin: bool,
 }
 
 impl ClientData {

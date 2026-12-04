@@ -17,13 +17,17 @@ directory = "../web/dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
+# Số tài khoản tối đa (đăng ký mở): mọi người dùng chung hạn mức free của D1/KV.
+[vars]
+MAX_USERS = "20"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "capy-vi"
 database_id = "35c0c46e-1c52-46f5-93f5-c8eced81ec3f"
 migrations_dir = "migrations"
 
-# Ảnh đã nén (≤1 MB/ảnh), khóa `<email>/<uuid>.jpg`.
+# Ảnh đã nén (≤1 MB/ảnh), khóa `<id tài khoản>/<uuid>.jpg`.
 [[kv_namespaces]]
 binding = "PHOTOS"
 id = "b18ef25b2d3e45c4bf1617655a09871a"

@@ -19,6 +19,13 @@ thread_local! {
     static AGAIN: Cell<bool> = const { Cell::new(false) };
     /// Challenge đăng nhập lấy sẵn (giá trị, lúc lấy).
     static CHALLENGE: RefCell<Option<(String, i64)>> = const { RefCell::new(None) };
+    /// Tài khoản đang đăng nhập nhưng máy chưa có khóa (Locked): "Mở khóa" phải ra đúng tài khoản này.
+    static ACCOUNT: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+async fn json_field(res: web_sys::Response, field: &str) -> Option<String> {
+    let text = JsFuture::from(res.text().ok()?).await.ok()?.as_string()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?[field].as_str().map(str::to_string)
 }
 
 enum Error {
@@ -70,9 +77,7 @@ pub fn trigger(state: AppState) {
 fn prefetch_challenge() {
     spawn_local(async {
         let Ok(res) = call("GET", "/api/auth/challenge", None, false).await else { return };
-        let Ok(promise) = res.text() else { return };
-        let text = JsFuture::from(promise).await.ok().and_then(|t| t.as_string()).unwrap_or_default();
-        let ch = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["challenge"].as_str().map(str::to_string));
+        let ch = json_field(res, "challenge").await;
         CHALLENGE.with(|c| *c.borrow_mut() = ch.map(|v| (v, time::now())));
     });
 }
@@ -121,7 +126,19 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
         (vault::sign_in(challenge).await.map_err(|_| None)?, "/api/auth/login")
     };
     match call("POST", path, Some(payload.into()), true).await {
-        Ok(_) => {}
+        Ok(res) => {
+            // Đang mở khóa tài khoản A mà lại chọn passkey của tài khoản B (vd. chung Apple ID):
+            // không chuyển tài khoản, kẻo dữ liệu chờ gửi của máy này lọt sang B.
+            let expected = ACCOUNT.with(|a| a.borrow().clone());
+            if let Some(expected) = expected.filter(|_| !new_account)
+                && json_field(res, "user").await.as_deref() != Some(expected.as_str())
+            {
+                let _ = call("POST", "/api/auth/logout", None, true).await;
+                return Err(failed("Passkey này thuộc tài khoản khác — hãy chọn passkey của tài khoản đang dùng"));
+            }
+        }
+        // Đăng ký chỉ trả 403 khi đã đủ số tài khoản (call() gộp 401/403 thành SignedOut).
+        Err(Error::SignedOut) if new_account => return Err(failed("Capy Ví đã đủ số tài khoản, chưa nhận thêm người mới")),
         Err(Error::SignedOut) => return Err(failed("Passkey này chưa gắn với tài khoản nào — hãy tạo tài khoản")),
         Err(Error::Server(400 | 409)) => return Err(failed("Passkey không hợp lệ, hãy thử lại")),
         Err(e) => return Err(status(e)),
@@ -155,7 +172,8 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
 async fn run(state: AppState) -> Result<(), Error> {
     if !vault::ready().await {
         // Chưa có khóa trên máy: kiểm đăng nhập trước (401 → SignedOut), rồi mới tới Locked.
-        call("GET", "/api/keys", None, false).await?;
+        let user = json_field(call("GET", "/api/keys", None, false).await?, "user").await;
+        ACCOUNT.with(|a| *a.borrow_mut() = user);
         return Err(Error::Locked);
     }
     let mut unreadable = 0;
