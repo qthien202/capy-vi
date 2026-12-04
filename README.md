@@ -6,6 +6,7 @@ A photo-first expense tracker for iPhone. It is a PWA written in Rust and runs o
 
 - **Offline-first**: expenses are written to IndexedDB on the device first and sync automatically when online.
 - **Cloudflare**: Pages serves the app at `capy-vi.pages.dev` and proxies `/api/*` to a Worker over a service binding. Records live in D1; photos live in Workers KV, compressed to about 200 KB on the device before upload. Both fit the free plan, no payment card needed.
+- **On-device OCR**: after a photo is taken, Tesseract.js (self-hosted in `crates/web/public/ocr`, Vietnamese model) reads the text on the phone itself, fills in the receipt total and lets you tap a line to use it as the note. Works offline; the photo never leaves the device for this.
 - **Sign-in** is handled by Cloudflare Access (one-time code by email), so the app has no login code of its own.
 
 ## Layout

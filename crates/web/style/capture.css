@@ -116,3 +116,21 @@
   animation: rain 1.8s cubic-bezier(.4, .1, .7, 1) var(--d) both;
 }
 @keyframes rain { to { transform: translateY(820px) rotateY(900deg); } }
+
+/* ----- OCR: đọc chữ trong ảnh ----- */
+.ocr-reading { display: flex; align-items: center; gap: 8px; margin: -4px 0 0; font-size: calc(14rem / 17); font-weight: 800; }
+.ocr-reading img { animation: bob 1.2s ease-in-out infinite; }
+.ocr-reading .dots { display: inline-flex; gap: 4px; }
+.ocr-reading .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); animation: ocr-dot .9s ease-in-out infinite; }
+.ocr-reading .dots i:nth-child(2) { animation-delay: .15s; }
+.ocr-reading .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes ocr-dot { 40% { transform: translateY(-5px); } }
+.ocr-hint { color: var(--orange-ink); }
+
+.ocr { flex: none; padding: 0; overflow: hidden; }
+.ocr summary { padding: 14px 16px; min-height: 48px; font-weight: 800; cursor: pointer; }
+.ocr summary span { font-size: calc(13rem / 17); color: var(--muted); }
+.ocr ul { list-style: none; margin: 0; padding: 0 8px 8px; max-height: 260px; overflow-y: auto; }
+.ocr li button { width: 100%; min-height: 44px; padding: 8px; border-radius: 10px; text-align: left; font-weight: 700; overflow-wrap: anywhere; }
+.ocr li button:active { background: var(--soft); }
+@media (prefers-reduced-motion: reduce) { .ocr-reading img, .ocr-reading .dots i { animation: none; } }

@@ -1,7 +1,7 @@
 //! Chụp → nhập → xong. Ba bước nằm cùng trang, CSS hiện bước theo `data-step`.
 
 use capy_core::expense::MAX_AMOUNT;
-use capy_core::{Category, Expense, expense, money, stats};
+use capy_core::{Category, Expense, expense, money, receipt, stats};
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -10,7 +10,7 @@ use web_sys::{Blob, MediaStream};
 
 use crate::components::Icon;
 use crate::state::AppState;
-use crate::{camera, time};
+use crate::{camera, ocr, time};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Step {
@@ -38,6 +38,11 @@ pub fn Capture() -> impl IntoView {
     let note = RwSignal::new(String::new());
     let saved = RwSignal::new(None::<Expense>);
     let saving = RwSignal::new(false);
+    // OCR: đang đọc, các dòng chữ đọc được, và số tiền có phải do OCR điền (để nhắc kiểm tra lại).
+    let reading = RwSignal::new(false);
+    let ocr_lines = RwSignal::new(Vec::<String>::new());
+    let auto_amount = RwSignal::new(false);
+    let scan_run = StoredValue::new(0u32);
     // Mỗi lần bật camera một số mới; stream về muộn của lượt cũ (đổi camera liên tục, đóng trang) bị tắt ngay.
     let camera_run = StoredValue::new(0u32);
 
@@ -88,7 +93,37 @@ pub fn Capture() -> impl IntoView {
         }
     });
 
+    // Nạp sẵn thư viện OCR khi mở màn chụp (từ lần thứ hai đã có trong cache).
+    ocr::warm();
+
+    // Đọc chữ trong ảnh vừa chụp; ảnh mới hoặc rời trang thì bỏ kết quả của lượt cũ.
+    let scan = move |blob: Blob| {
+        scan_run.update_value(|n| *n += 1);
+        let run = scan_run.get_value();
+        ocr_lines.set(Vec::new());
+        reading.set(true);
+        spawn_local(async move {
+            let text = ocr::read(&blob).await;
+            if scan_run.try_get_value() != Some(run) {
+                return;
+            }
+            reading.set(false);
+            let Some(text) = text else { return };
+            if amount.get_untracked().is_empty()
+                && let Some(a) = receipt::total(&text) {
+                    amount.set(money::group(a));
+                    auto_amount.set(true);
+                }
+            // Bỏ dòng rác (ảnh không có chữ thì OCR hay đọc ra vài ký tự lẻ).
+            let lines = text.lines().map(str::trim).filter(|l| l.chars().filter(|c| c.is_alphanumeric()).count() >= 3);
+            ocr_lines.set(lines.take(30).map(String::from).collect());
+        });
+    };
+
     let show_shot = move |blob: Option<Blob>| {
+        if let Some(b) = &blob {
+            scan(b.clone());
+        }
         set_shot(blob);
         step.set(Step::Form);
     };
@@ -155,6 +190,10 @@ pub fn Capture() -> impl IntoView {
     };
 
     let reset = move |_| {
+        scan_run.update_value(|n| *n += 1);
+        reading.set(false);
+        ocr_lines.set(Vec::new());
+        auto_amount.set(false);
         amount.set(String::new());
         note.set(String::new());
         set_shot(None);
@@ -223,14 +262,28 @@ pub fn Capture() -> impl IntoView {
                     <figcaption>{move || format!("Hôm nay · {}", time::hhmm(time::now()))}</figcaption>
                 </figure>
 
+                <Show when=move || reading.get()>
+                    <p class="ocr-reading" role="status">
+                        <img src="/img/capy.svg" alt="" width="28" height="27" />
+                        "Capy đang đọc chữ trong ảnh"
+                        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    </p>
+                </Show>
+
                 <div class="amount toy">
-                    <label for="amount">"Số tiền"</label>
+                    <label for="amount">
+                        "Số tiền"
+                        <Show when=move || auto_amount.get()>
+                            <span class="ocr-hint">" · lấy từ hóa đơn, kiểm tra lại nhé"</span>
+                        </Show>
+                    </label>
                     <div class="amount-row">
                         <input id="amount" node_ref=amount_input class="num" inputmode="numeric" autocomplete="off"
                             placeholder="0" prop:value=amount
                             on:input=move |ev| {
                                 let v = money::parse(&event_target_value(&ev));
                                 amount.set(if v == 0 { String::new() } else { money::group(v) });
+                                auto_amount.set(false);
                             } />
                         <span class="num">"đ"</span>
                     </div>
@@ -261,6 +314,18 @@ pub fn Capture() -> impl IntoView {
                     <input type="text" maxlength="500" placeholder="Trà sữa với hội bạn…" prop:value=note
                         on:input=move |ev| note.set(event_target_value(&ev)) />
                 </label>
+
+                <Show when=move || !ocr_lines.with(Vec::is_empty)>
+                    <details class="ocr toy">
+                        <summary>"Chữ trong ảnh"<span>" · chạm dòng để ghi chú"</span></summary>
+                        <ul>
+                            {move || ocr_lines.get().into_iter().map(|line| {
+                                let pick = line.clone();
+                                view! { <li><button type="button" on:click=move |_| note.set(pick.clone())>{line}</button></li> }
+                            }).collect_view()}
+                        </ul>
+                    </details>
+                </Show>
 
                 <button class="btn press" type="button" on:click=save disabled=saving>"Ghi vào sổ"</button>
             </section>
