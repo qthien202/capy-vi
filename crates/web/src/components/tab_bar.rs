@@ -5,7 +5,7 @@ use crate::components::Icon;
 
 const TABS: [(&str, &str, &str); 4] = [
     ("/", "Hôm nay", "home"),
-    ("/history", "Lịch ảnh", "calendar"),
+    ("/feed", "Feed", "stack"),
     ("/stats", "Thống kê", "chart"),
     ("/budget", "Ngân sách", "wallet"),
 ];
@@ -16,6 +16,8 @@ pub fn TabBar() -> impl IntoView {
     let location = use_location();
     let active = Memo::new(move |_| {
         let path = location.pathname.get();
+        // Lịch tháng mở từ Feed nên vẫn sáng tab Feed.
+        let path = if path == "/history" { "/feed" } else { path.as_str() };
         TABS.iter().position(|t| t.0 == path).unwrap_or(0)
     });
     // Đổi tên animation mỗi lần chuyển tab để hiệu ứng "bẹt rồi nảy" chạy lại.

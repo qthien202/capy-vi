@@ -66,7 +66,7 @@ pub fn ExpenseDetail() -> impl IntoView {
         });
     };
 
-    // Quay lại đúng màn trước (Hôm nay / Lịch ảnh); mở thẳng link thì về trang chủ.
+    // Quay lại đúng màn trước (Hôm nay / Feed / Lịch); mở thẳng link thì về trang chủ.
     let back = move |ev: leptos::ev::MouseEvent| {
         if editing.get_untracked() {
             ev.prevent_default();

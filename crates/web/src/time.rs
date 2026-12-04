@@ -73,6 +73,19 @@ pub fn from_input(s: &str) -> Option<i64> {
     (!t.is_nan()).then_some(t as i64)
 }
 
+/// "Hôm nay" / "Hôm qua" / "Thứ Bảy, 28/11"
+pub fn relative_day(ms: i64) -> String {
+    let (today, _) = day_bounds(now());
+    let (day, _) = day_bounds(ms);
+    if day == today {
+        "Hôm nay".into()
+    } else if day == day_bounds(today - 1).0 {
+        "Hôm qua".into()
+    } else {
+        short_date(ms)
+    }
+}
+
 /// "Thứ Sáu, 4 tháng 12"
 pub fn long_date(ms: i64) -> String {
     let d = at(ms);

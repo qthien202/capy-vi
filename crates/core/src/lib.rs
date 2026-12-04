@@ -2,6 +2,7 @@
 
 pub mod category;
 pub mod expense;
+pub mod feed;
 pub mod id;
 pub mod jwt;
 pub mod money;
