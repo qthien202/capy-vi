@@ -8,9 +8,26 @@ pub fn is_valid(id: &str) -> bool {
         })
 }
 
+/// Tên đăng nhập: bỏ khoảng trắng hai đầu, chữ thường; 3–24 ký tự a-z 0-9 . _ (dễ gõ, không nhầm).
+pub fn username(raw: &str) -> Option<String> {
+    let name = raw.trim().to_lowercase();
+    let ok = (3..=24).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_');
+    ok.then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizes_usernames() {
+        assert_eq!(username("  Capy.Thien_01 "), Some("capy.thien_01".into()));
+        assert_eq!(username("ab"), None);
+        assert_eq!(username("thiện"), None);
+        assert_eq!(username("a b c"), None);
+        assert_eq!(username(&"x".repeat(25)), None);
+    }
 
     #[test]
     fn accepts_uuid_rejects_paths() {

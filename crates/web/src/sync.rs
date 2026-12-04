@@ -28,9 +28,13 @@ thread_local! {
     static ACCOUNT: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-async fn json_field(res: web_sys::Response, field: &str) -> Option<String> {
+async fn json(res: web_sys::Response) -> Option<serde_json::Value> {
     let text = JsFuture::from(res.text().ok()?).await.ok()?.as_string()?;
-    serde_json::from_str::<serde_json::Value>(&text).ok()?[field].as_str().map(str::to_string)
+    serde_json::from_str(&text).ok()
+}
+
+async fn json_field(res: web_sys::Response, field: &str) -> Option<String> {
+    json(res).await?[field].as_str().map(str::to_string)
 }
 
 enum Error {
@@ -108,8 +112,9 @@ fn prefetch_challenge() {
 }
 
 /// Bấm "Đăng nhập" / "Tạo tài khoản" / "Mở khóa": một lần passkey (Face ID / vân tay) vừa đăng nhập
-/// vừa mở khóa dữ liệu, rồi đồng bộ.
-pub fn authenticate(state: AppState, new_account: bool) {
+/// vừa mở khóa dữ liệu, rồi đồng bộ. `done` chạy ngay khi đăng nhập + mở khóa xong, trước lượt đồng bộ
+/// (đồng bộ lỗi, vd. hết hạn mức, không được giữ người dùng lại ở màn hình đăng nhập).
+pub fn authenticate(state: AppState, new_account: bool, name: String, done: impl FnOnce() + 'static) {
     let before = state.sync.get_untracked();
     let challenge = CHALLENGE.with(|c| c.borrow_mut().take()).filter(|(_, at)| time::now() - at < 4 * 60_000);
     let Some((challenge, _)) = challenge else {
@@ -120,8 +125,11 @@ pub fn authenticate(state: AppState, new_account: bool) {
     // Khóa nút ngay (đồng bộ, vẫn trong cử chỉ người dùng): bấm hai lần không chạy hai lượt.
     state.sync.set(SyncStatus::Syncing);
     spawn_local(async move {
-        match sign_in_and_unlock(&challenge, new_account).await {
-            Ok(()) => trigger(state),
+        match sign_in_and_unlock(&challenge, new_account, &name).await {
+            Ok(()) => {
+                done();
+                trigger(state);
+            }
             Err(None) => {
                 // Người dùng hủy Face ID / vân tay: về như cũ.
                 state.sync.set(if matches!(before, SyncStatus::Failed(_)) { SyncStatus::SignedOut } else { before });
@@ -137,7 +145,7 @@ pub fn authenticate(state: AppState, new_account: bool) {
 }
 
 /// `Err(None)` = người dùng hủy; `Err(Some(trạng thái))` = lỗi cần hiện.
-async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Option<SyncStatus>> {
+async fn sign_in_and_unlock(challenge: &str, new_account: bool, name: &str) -> Result<(), Option<SyncStatus>> {
     let failed = |m: &str| Some(SyncStatus::Failed(m.into()));
     let status = |e: Error| match e {
         Error::Offline => Some(SyncStatus::Offline),
@@ -147,26 +155,39 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool) -> Result<(), Op
     };
 
     let (payload, path) = if new_account {
-        (vault::sign_up(challenge).await.map_err(|_| None)?, "/api/auth/register")
+        (vault::sign_up(challenge, name).await.map_err(|_| None)?, "/api/auth/register")
     } else {
-        (vault::sign_in(challenge).await.map_err(|_| None)?, "/api/auth/login")
+        (vault::sign_in(challenge, name).await.map_err(|_| None)?, "/api/auth/login")
     };
-    match call("POST", path, Some(payload.into()), true).await {
+    let res = call("POST", path, Some(payload.into()), true).await;
+    // Server từ chối hẳn (tên trùng, hết lượt, dữ liệu sai): passkey vừa tạo không gắn với tài khoản nào,
+    // báo máy xóa đi. Mất mạng / 5xx / 429 thì không: có thể server đã tạo tài khoản rồi.
+    if new_account && matches!(res, Err(Error::Server(400 | 403 | 409 | 422))) {
+        vault::forget().await;
+    }
+    match res {
         Ok(res) => {
+            let body = json(res).await.unwrap_or_default();
             // Đang mở khóa tài khoản A mà lại chọn passkey của tài khoản B (vd. chung Apple ID):
             // không chuyển tài khoản, kẻo dữ liệu chờ gửi của máy này lọt sang B.
             let expected = ACCOUNT.with(|a| a.borrow().clone());
             if let Some(expected) = expected.filter(|_| !new_account)
-                && json_field(res, "user").await.as_deref() != Some(expected.as_str())
+                && body["user"].as_str() != Some(expected.as_str())
             {
                 let _ = call("POST", "/api/auth/logout", None, true).await;
                 return Err(failed("Passkey này thuộc tài khoản khác — hãy chọn passkey của tài khoản đang dùng"));
+            }
+            if let Some(n) = body["name"].as_str() {
+                prefs::set_username(n);
             }
         }
         // 403: đăng ký = đủ số tài khoản / đủ người mới hôm nay; đăng nhập = quá số lần trong ngày.
         Err(Error::Server(403)) if new_account => return Err(failed("Capy Ví tạm chưa nhận thêm người mới, thử lại sau 7 giờ sáng")),
         Err(Error::Server(403)) => return Err(failed("Hôm nay đã đăng nhập quá nhiều lần, thử lại sau 7 giờ sáng")),
-        Err(Error::SignedOut) => return Err(failed("Passkey này chưa gắn với tài khoản nào — hãy tạo tài khoản")),
+        Err(Error::SignedOut) if name.is_empty() => return Err(failed("Passkey này chưa gắn với tài khoản nào — hãy tạo tài khoản")),
+        Err(Error::SignedOut) => return Err(failed("Passkey này không thuộc tên đăng nhập đó")),
+        Err(Error::Server(409)) if new_account => return Err(failed("Tên đăng nhập này đã có người dùng, chọn tên khác")),
+        Err(Error::Server(422)) => return Err(failed("Tên đăng nhập 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới")),
         Err(Error::Server(400 | 409)) => return Err(failed("Passkey không hợp lệ, hãy thử lại")),
         Err(e) => return Err(status(e)),
     }

@@ -41,6 +41,7 @@
   <link data-trunk rel="css" href="style/budget.css">
   <link data-trunk rel="css" href="style/detail.css">
   <link data-trunk rel="css" href="style/feed.css">
+  <link data-trunk rel="css" href="style/login.css">
 
   <link data-trunk rel="copy-dir" href="public/img">
   <link data-trunk rel="copy-dir" href="public/icons">
@@ -61,12 +62,14 @@
       const fit = () => {
         const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
         const [w, h] = matchMedia('(orientation: landscape)').matches ? [b, a] : [a, b];
-        const full = Math.abs(innerWidth - w) < 2;
-        document.documentElement.style.setProperty('--app-h', (full ? h : innerHeight) + 'px');
+        // Chỉ tin innerHeight khi cửa sổ hẹp hẳn hơn màn hình (iPad chia đôi). Lúc mới tải, innerWidth có
+        // thể chưa đúng (vd. 980) → vẫn coi là toàn màn hình, không rơi về chiều cao thiếu.
+        const split = innerWidth < w - 2;
+        document.documentElement.style.setProperty('--app-h', (split ? innerHeight : h) + 'px');
       };
       if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
         fit();
-        addEventListener('resize', fit);
+        for (const ev of ['resize', 'orientationchange', 'pageshow', 'load']) addEventListener(ev, fit);
       }
       // Safari iOS bỏ qua maximum-scale / touch-action cho pinch-zoom: chặn cử chỉ zoom trực tiếp.
       const stop = (e) => e.preventDefault();
