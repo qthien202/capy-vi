@@ -53,6 +53,9 @@ impl KeySlot {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Keys {
     pub user: String,
+    /// Tên đăng nhập (để máy chưa có khóa biết đang giữ phiên của ai).
+    #[serde(default)]
+    pub name: Option<String>,
     pub slots: Vec<KeySlot>,
 }
 

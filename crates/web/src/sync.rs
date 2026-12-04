@@ -223,8 +223,12 @@ async fn sign_in_and_unlock(challenge: &str, new_account: bool, name: &str) -> R
 async fn run(state: AppState) -> Result<(), Error> {
     if !vault::ready().await {
         // Chưa có khóa trên máy: kiểm đăng nhập trước (401 → SignedOut), rồi mới tới Locked.
-        let user = json_field(call("GET", "/api/keys", None, false).await?, "user").await;
-        ACCOUNT.with(|a| *a.borrow_mut() = user);
+        let keys = json(call("GET", "/api/keys", None, false).await?).await.unwrap_or_default();
+        ACCOUNT.with(|a| *a.borrow_mut() = keys["user"].as_str().map(str::to_string));
+        // Màn đăng nhập điền sẵn đúng tên của tài khoản đang giữ phiên.
+        if let Some(n) = keys["name"].as_str() {
+            prefs::set_username(n);
+        }
         return Err(Error::Locked);
     }
     let mut unreadable = 0;

@@ -29,3 +29,9 @@
 .field input[type="search"] { -webkit-appearance: none; appearance: none; }
 .field input[type="search"]::-webkit-search-cancel-button,
 .field input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+
+/* Thoát phiên đang giữ (máy đang đăng nhập tài khoản khác): nút chữ, đủ vùng chạm 44px. */
+.login-leave {
+  min-height: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+}
