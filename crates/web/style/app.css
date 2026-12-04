@@ -74,7 +74,6 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   body { padding: 32px 0; }
   .app { width: 390px; height: 844px; border-radius: 52px; box-shadow: 0 0 0 10px var(--ink), 0 30px 60px rgba(27, 35, 64, .25); }
   .scroll { padding-top: 56px; }
-  .feed-head { scroll-margin-top: 56px; }
 }
 
 /* ===== Khối đồ chơi ===== */
