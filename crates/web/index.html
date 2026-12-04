@@ -70,8 +70,6 @@
       if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
         fit();
         for (const ev of ['resize', 'orientationchange', 'pageshow', 'load']) addEventListener(ev, fit);
-        // Trang cao hơn viewport (nếu iOS vẫn báo thiếu) thì không cho trang trôi: chỉ .scroll cuộn.
-        addEventListener('scroll', () => { if (scrollY) scrollTo(0, 0); });
       }
       // Safari iOS bỏ qua maximum-scale / touch-action cho pinch-zoom: chặn cử chỉ zoom trực tiếp.
       const stop = (e) => e.preventDefault();
