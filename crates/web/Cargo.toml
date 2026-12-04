@@ -1,0 +1,24 @@
+[package]
+name = "capy-web"
+description = "App PWA (Leptos → WASM): giao diện, lưu IndexedDB, chụp ảnh, đồng bộ"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+capy-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+leptos = { version = "0.8", features = ["csr"] }
+leptos_router = "0.8"
+rexie = "0.6"
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "Crypto", "Document", "Event", "File", "FileList",
+  "HtmlCanvasElement", "HtmlInputElement", "HtmlVideoElement", "ImageBitmap", "MediaDevices",
+  "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "Navigator", "Request", "RequestInit",
+  "Response", "Storage", "Url", "Window", "Headers", "RequestRedirect", "ScrollToOptions",
+  "ScrollBehavior", "MediaQueryList", "ServiceWorkerContainer", "HtmlElement", "Element",
+] }
