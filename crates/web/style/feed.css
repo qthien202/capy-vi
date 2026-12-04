@@ -1,0 +1,70 @@
+/* ===== Feed kiểu Locket: mỗi khoản một màn, lướt dọc bắt dính từng thẻ ===== */
+.feed {
+  /* Chiều cao một thẻ = phần nhìn thấy giữa lề trên và tab bar */
+  --view-h: 100dvh;
+  --card-h: calc(var(--view-h) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 140px);
+  display: flex; flex-direction: column; gap: 8px;
+}
+@media (min-width: 600px) { .feed { --view-h: 844px; } }
+.scroll:has(.feed-list) { scroll-snap-type: y mandatory; scroll-padding-top: calc(env(safe-area-inset-top) + 16px); }
+
+.feed-head { display: flex; align-items: center; gap: 10px; scroll-snap-align: start; }
+.feed-head h1 { flex: 1; font-size: calc(30rem / 17); font-weight: 800; }
+.filter-btn { position: relative; }
+.filter-btn .badge {
+  position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  display: grid; place-items: center; background: var(--orange); color: var(--ink); border: 2px solid var(--ink);
+  font-size: 12px; font-weight: 900;
+}
+.feed-sum { display: flex; align-items: center; gap: 12px; color: var(--muted); font-weight: 700; font-size: calc(14rem / 17); }
+.feed-sum button { min-height: 44px; color: var(--orange-ink); font-weight: 800; }
+
+.feed-list { list-style: none; margin: 0; padding: 0; }
+.feed-list li { height: var(--card-h); scroll-snap-align: start; scroll-snap-stop: always; display: flex; }
+.feed-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--ink); font-weight: inherit; }
+.feed-card.press:active { transform: scale(.98); box-shadow: none; }
+.feed-photo {
+  position: relative; margin: 0; width: min(100%, calc(var(--card-h) - 80px)); aspect-ratio: 1;
+  border-radius: 44px; border: 3px solid var(--ink); box-shadow: 0 7px 0 var(--ink); overflow: hidden; background: var(--soft);
+}
+.feed-photo .photo { width: 100%; height: 100%; display: grid; place-items: center; object-fit: cover; background: var(--c, var(--soft)); }
+.feed-photo .photo svg { width: 96px; height: 96px; }
+.feed-photo figcaption {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px);
+  display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; border-radius: 999px; white-space: nowrap;
+}
+.feed-photo figcaption .num { font-size: calc(20rem / 17); font-weight: 900; }
+.feed-note { overflow: hidden; text-overflow: ellipsis; font-weight: 800; }
+.feed-meta { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--muted); }
+.feed-meta .bubble.sm { width: 32px; height: 32px; border-radius: 10px; }
+.feed-meta .bubble .i { width: 18px; height: 18px; }
+.feed-empty { min-height: 50dvh; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
+
+/* ===== Bottom sheet bộ lọc ===== */
+.sheet {
+  position: fixed; inset: auto 0 0 0; margin: 0 auto; padding: 0; width: 100%; max-width: 430px; max-height: 88dvh;
+  border: 0; background: transparent; color: var(--ink);
+}
+.sheet::backdrop { background: rgba(27, 35, 64, .4); }
+.sheet[open] .sheet-body { animation: sheet-up .4s var(--spring); }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.sheet-body {
+  max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 20px calc(env(safe-area-inset-bottom) + 16px);
+  background: var(--bg); border: var(--line); border-bottom: 0; border-radius: 30px 30px 0 0;
+}
+.grabber { display: block; width: 40px; height: 5px; margin: 0 auto 14px; border-radius: 3px; background: #D9D2C3; }
+.sheet h2 { font-size: calc(22rem / 17); font-weight: 800; margin-bottom: 14px; }
+.sheet fieldset { border: 0; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet legend { padding: 0; margin-bottom: 10px; font-weight: 800; }
+.sheet legend span { color: var(--muted); font-size: calc(13rem / 17); }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px;
+  background: var(--card); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); font-weight: 800;
+}
+.chip .i { width: 18px; height: 18px; }
+.chip[aria-pressed="true"] { background: var(--c, var(--orange)); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.sheet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 6px; }
+.btn.light { background: var(--card); }
+
+@media (prefers-reduced-motion: reduce) { .sheet[open] .sheet-body { animation: none; } }
