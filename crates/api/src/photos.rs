@@ -1,10 +1,10 @@
 use capy_core::id;
 use capy_core::sync::MAX_PHOTO_BYTES;
-use worker::{Headers, HttpMetadata, Request, Response, Result, RouteContext};
+use worker::{Headers, Request, Response, Result, RouteContext};
 
 use crate::auth;
 
-/// Khóa R2 tách theo người dùng: `<email>/<uuid>.jpg`. Id đã được kiểm tra là UUID.
+/// Khóa KV tách theo người dùng: `<email>/<uuid>.jpg`. Id đã được kiểm tra là UUID.
 fn key(user: &str, ctx: &RouteContext<()>) -> std::result::Result<String, Result<Response>> {
     match ctx.param("id") {
         Some(photo) if id::is_valid(photo) => Ok(format!("{user}/{photo}.jpg")),
@@ -25,8 +25,9 @@ pub async fn put(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
         return Response::error("Chỉ nhận ảnh JPEG", 415);
     }
 
-    let meta = HttpMetadata { content_type: Some("image/jpeg".into()), ..Default::default() };
-    ctx.bucket("PHOTOS")?.put(key, bytes).http_metadata(meta).execute().await?;
+    // ponytail: Workers KV (free 1 GB, 1.000 lần ghi/ngày, không cần thẻ) thay R2; ảnh không đổi
+    // sau khi ghi nên KV hợp. Chuyển sang R2 nếu vượt 1 GB.
+    ctx.kv("PHOTOS")?.put_bytes(&key, &bytes)?.execute().await?;
     Ok(Response::empty()?.with_status(204))
 }
 
@@ -35,10 +36,7 @@ pub async fn get(req: Request, ctx: RouteContext<()>) -> Result<Response> {
         Ok(k) => k,
         Err(resp) => return resp,
     };
-    let Some(obj) = ctx.bucket("PHOTOS")?.get(key).execute().await? else {
-        return Response::error("Không tìm thấy ảnh", 404);
-    };
-    let Some(body) = obj.body() else {
+    let Some(bytes) = ctx.kv("PHOTOS")?.get(&key).bytes().await? else {
         return Response::error("Không tìm thấy ảnh", 404);
     };
 
@@ -46,5 +44,5 @@ pub async fn get(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     headers.set("Content-Type", "image/jpeg")?;
     // Ảnh không bao giờ đổi nội dung (id mới cho mỗi ảnh) → cache vĩnh viễn trên máy.
     headers.set("Cache-Control", "private, max-age=31536000, immutable")?;
-    Ok(Response::from_bytes(body.bytes().await?)?.with_headers(headers))
+    Ok(Response::from_bytes(bytes)?.with_headers(headers))
 }
