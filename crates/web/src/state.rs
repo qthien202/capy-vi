@@ -36,6 +36,7 @@ impl AppState {
             if let Ok(all) = db::all_expenses().await {
                 state.expenses.set(all);
             }
+            crate::splash::hide();
             sync::trigger(state);
         });
     }
