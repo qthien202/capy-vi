@@ -8,7 +8,6 @@ pub fn is_valid(id: &str) -> bool {
         })
 }
 
-/// Tên đăng nhập: bỏ khoảng trắng hai đầu, chữ thường; 3–24 ký tự a-z 0-9 . _ (dễ gõ, không nhầm).
 /// Số avatar trong bộ có sẵn (`/img/avatars/0.svg` … `7.svg`).
 pub const AVATARS: u8 = 8;
 
@@ -17,6 +16,7 @@ pub fn default_avatar(name: &str) -> u8 {
     (name.bytes().map(u32::from).sum::<u32>() % u32::from(AVATARS)) as u8
 }
 
+/// Tên đăng nhập: bỏ khoảng trắng hai đầu, chữ thường; 3–24 ký tự a-z 0-9 . _ (dễ gõ, không nhầm).
 pub fn username(raw: &str) -> Option<String> {
     let name = raw.trim().to_lowercase();
     let ok = (3..=24).contains(&name.len())
