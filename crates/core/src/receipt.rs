@@ -8,7 +8,7 @@ const TOTAL: &[&str] = &["tổng", "tong", "total", "thanh toán", "thanh toan",
 /// Luôn bỏ, kể cả khi có nhãn: tạm tính, tiền khách đưa, tiền thối.
 const NEVER: &[&str] = &[
     "tạm tính", "tam tinh", "subtotal", "sub total", "khách đưa", "khach dua", "tiền mặt", "tien mat",
-    "cash", "trả lại", "tra lai", "thối", "thoi lai", "change",
+    "cash", "trả lại", "tra lai", "thối", "thoi lai", "change", "tổng đài", "tong dai", "hotline",
 ];
 /// Chỉ bỏ ở bước dự phòng (dòng không có nhãn tổng): giảm giá, thuế, số lượng.
 const NOT_FALLBACK: &[&str] = &["giảm", "giam gia", "discount", "số lượng", "so luong", "qty", "thuế", "vat", "tax"];
@@ -18,7 +18,9 @@ const NOT_FALLBACK: &[&str] = &["giảm", "giam gia", "discount", "số lượng
 pub fn total(text: &str) -> Option<i64> {
     let lines: Vec<String> = text.lines().map(str::to_lowercase).filter(|l| !NEVER.iter().any(|k| l.contains(k))).collect();
     let has = |l: &str, keys: &[&str]| keys.iter().any(|k| l.contains(k));
-    if let Some((a, _)) = lines.iter().filter(|l| has(l, TOTAL)).filter_map(|l| amounts(l).last().copied()).next_back() {
+    // Trên dòng có nhãn: ưu tiên số viết kiểu tiền (125.000) hơn số trần (năm 2026, số điện thoại).
+    let labelled: Vec<(i64, bool)> = lines.iter().filter(|l| has(l, TOTAL)).filter_map(|l| amounts(l).last().copied()).collect();
+    if let Some(&(a, _)) = labelled.iter().rfind(|(_, grouped)| *grouped).or(labelled.last()) {
         return Some(a);
     }
     // ponytail: đoán bằng số lớn nhất, đủ cho hóa đơn quán; người dùng sửa được trước khi lưu.
@@ -47,6 +49,11 @@ fn amounts(line: &str) -> Vec<(i64, bool)> {
 
 fn number(s: &str) -> Option<(i64, bool)> {
     let s = s.trim_matches(|c| matches!(c, ' ' | '.' | ','));
+    // "125,000.00" / "1.250.000,00": bỏ phần lẻ khi số dùng cả hai loại dấu.
+    let s = match s.len().checked_sub(3).and_then(|i| s.get(i..).map(|t| (i, t))) {
+        Some((i, ".00" | ",00")) if s.contains('.') && s.contains(',') => &s[..i],
+        _ => s,
+    };
     let mut seps = s.chars().filter(|c| !c.is_ascii_digit());
     let grouped = match seps.next() {
         None => false,
@@ -84,6 +91,14 @@ mod tests {
         // Dòng tổng nhắc tới VAT / giảm giá vẫn là dòng tổng
         assert_eq!(total("Cộng tiền hàng 100.000\nThuế VAT 10% 10.000\nTổng cộng thanh toán (đã gồm VAT) 110.000"), Some(110_000));
         assert_eq!(total("Tổng tiền hàng 135.000\nTổng sau giảm giá 125.000"), Some(125_000));
+    }
+
+    #[test]
+    fn skips_hotline_dates_and_decimals() {
+        assert_eq!(total("Tổng cộng 125.000\nTổng đài góp ý: 1800 6779"), Some(125_000));
+        assert_eq!(total("Tổng cộng 125.000\nThời gian thanh toán: 04/12/2026 15:02"), Some(125_000));
+        assert_eq!(total("TOTAL 125,000.00"), Some(125_000));
+        assert_eq!(total("Tổng thanh toán 1.250.000,00"), Some(1_250_000));
     }
 
     #[test]
