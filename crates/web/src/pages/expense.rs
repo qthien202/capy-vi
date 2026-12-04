@@ -39,6 +39,7 @@ pub fn ExpenseDetail() -> impl IntoView {
     let bought = RwSignal::new(Vec::<Item>::new());
     let photo_edit = RwSignal::new(PhotoEdit::Keep);
     let new_blob = StoredValue::new_local(None::<web_sys::Blob>);
+    on_cleanup(move || revoke_preview(photo_edit));
     let saving = RwSignal::new(false);
 
     let start_edit = move |_| {
@@ -48,6 +49,7 @@ pub fn ExpenseDetail() -> impl IntoView {
         note.set(e.note);
         when.set(time::to_input(e.spent_at));
         bought.set(e.items);
+        revoke_preview(photo_edit); // ảnh xem trước của lần sửa trước
         photo_edit.set(PhotoEdit::Keep);
         new_blob.set_value(None);
         editing.set(true);
@@ -208,20 +210,32 @@ struct Draft {
     new_blob: StoredValue<Option<web_sys::Blob>, LocalStorage>,
 }
 
+/// Thu hồi object URL của ảnh xem trước (nếu có).
+fn revoke_preview(edit: RwSignal<PhotoEdit>) {
+    if let Some(PhotoEdit::New(url)) = edit.try_get_untracked() {
+        let _ = web_sys::Url::revoke_object_url(&url);
+    }
+}
+
 /// Ảnh khi sửa: xem trước + "Đổi ảnh" (iOS cho chọn chụp mới hoặc thư viện) + "Bỏ ảnh".
 fn photo_editor(key: &'static str, old: Option<String>, edit: RwSignal<PhotoEdit>, blob: StoredValue<Option<web_sys::Blob>, LocalStorage>) -> impl IntoView {
     let set_url = move |next: PhotoEdit| {
-        if let PhotoEdit::New(url) = edit.get_untracked() {
-            let _ = web_sys::Url::revoke_object_url(&url);
-        }
+        revoke_preview(edit);
         edit.set(next);
     };
+    // Lần chọn ảnh gần nhất; ảnh nén xong muộn (đã chọn ảnh khác / Bỏ ảnh / rời màn) thì bỏ qua.
+    let picks = StoredValue::new(0u32);
     let picked = move |ev: leptos::ev::Event| {
         let input: web_sys::HtmlInputElement = event_target(&ev);
         let Some(file) = input.files().and_then(|f| f.get(0)) else { return };
         input.set_value("");
+        picks.update_value(|n| *n += 1);
+        let run = picks.get_value();
         spawn_local(async move {
             let Ok(b) = camera::from_file(&file).await else { return };
+            if picks.try_get_value() != Some(run) {
+                return;
+            }
             let Ok(url) = web_sys::Url::create_object_url_with_blob(&b) else { return };
             blob.set_value(Some(b));
             set_url(PhotoEdit::New(url));
@@ -243,7 +257,7 @@ fn photo_editor(key: &'static str, old: Option<String>, edit: RwSignal<PhotoEdit
                     <Icon name="camera" />{move || if has_photo() { "Đổi ảnh" } else { "Thêm ảnh" }}
                 </label>
                 {move || has_photo().then(|| view! {
-                    <button class="pill press" type="button" on:click=move |_| { blob.set_value(None); set_url(PhotoEdit::Remove) }>
+                    <button class="pill press" type="button" on:click=move |_| { picks.update_value(|n| *n += 1); blob.set_value(None); set_url(PhotoEdit::Remove) }>
                         <Icon name="close" />"Bỏ ảnh"
                     </button>
                 })}
