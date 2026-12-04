@@ -48,6 +48,18 @@ pub fn Login() -> impl IntoView {
         if busy() {
             return; // phím Go không bị khóa như nút: không chạy lượt thứ hai khi đang xác thực
         }
+        // Máy đang giữ phiên của một tài khoản (thường: vừa tạo, iPhone chưa trả khóa): tạo thêm tài khoản
+        // nữa sẽ dồn dữ liệu trên máy sang tài khoản mới và bỏ trống tài khoản cũ → chỉ cho đăng nhập để hoàn tất.
+        if new_account && state.sync.get_untracked() == SyncStatus::Locked {
+            let mine = prefs::username();
+            if !mine.is_empty() {
+                name.set(mine.clone());
+            }
+            return state.sync.set(SyncStatus::Failed(format!(
+                "Máy này đang đăng nhập tài khoản {mine} — bấm Đăng nhập bằng {} để hoàn tất",
+                biometric()
+            )));
+        }
         match id::username(&name.get_untracked()) {
             Some(n) => {
                 name.set(n.clone());
