@@ -6,6 +6,7 @@ use web_sys::Storage;
 const ONBOARDED: &str = "capy.onboarded";
 const BUDGET: &str = "capy.daily_budget";
 const CURSOR: &str = "capy.sync_cursor";
+const USERNAME: &str = "capy.username";
 pub const DEFAULT_BUDGET: i64 = 300_000;
 
 fn storage() -> Option<Storage> {
@@ -44,4 +45,13 @@ pub fn sync_cursor() -> i64 {
 
 pub fn set_sync_cursor(cursor: i64) {
     set(CURSOR, &cursor.to_string());
+}
+
+/// Tên đăng nhập gần nhất trên máy này (điền sẵn ở màn hình đăng nhập).
+pub fn username() -> String {
+    get(USERNAME).unwrap_or_default()
+}
+
+pub fn set_username(name: &str) {
+    set(USERNAME, name);
 }

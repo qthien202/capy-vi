@@ -16,9 +16,9 @@ extern "C" {
     #[wasm_bindgen(js_namespace = capyVault, js_name = discard, catch)]
     fn js_discard() -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = signUp, catch)]
-    fn js_sign_up(challenge: &str) -> Result<js_sys::Promise, JsValue>;
+    fn js_sign_up(challenge: &str, name: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = signIn, catch)]
-    fn js_sign_in(challenge: &str) -> Result<js_sys::Promise, JsValue>;
+    fn js_sign_in(challenge: &str, name: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = unlock, catch)]
     fn js_unlock(keys: &str) -> Result<js_sys::Promise, JsValue>;
     #[wasm_bindgen(js_namespace = capyVault, js_name = seal, catch)]
@@ -45,13 +45,13 @@ pub async fn ready() -> bool {
 }
 
 /// Tạo passkey cho tài khoản mới → JSON gửi `POST /api/auth/register`. Gọi ngay trong cử chỉ bấm.
-pub async fn sign_up(challenge: &str) -> Result<String, String> {
-    Ok(call(js_sign_up(challenge)).await?.as_string().unwrap_or_default())
+pub async fn sign_up(challenge: &str, name: &str) -> Result<String, String> {
+    Ok(call(js_sign_up(challenge, name)).await?.as_string().unwrap_or_default())
 }
 
 /// Đăng nhập bằng passkey có sẵn → JSON gửi `POST /api/auth/login`. Gọi ngay trong cử chỉ bấm.
-pub async fn sign_in(challenge: &str) -> Result<String, String> {
-    Ok(call(js_sign_in(challenge)).await?.as_string().unwrap_or_default())
+pub async fn sign_in(challenge: &str, name: &str) -> Result<String, String> {
+    Ok(call(js_sign_in(challenge, name)).await?.as_string().unwrap_or_default())
 }
 
 /// Mở khóa dữ liệu bằng PRF của passkey vừa đăng ký / đăng nhập. `keys` = JSON từ `GET /api/keys`.

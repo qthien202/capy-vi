@@ -88,12 +88,12 @@
 
     // Tạo tài khoản: passkey mới (Face ID / vân tay). Trả JSON gửi POST /api/auth/register.
     // Gọi ngay trong cử chỉ bấm, không await gì trước (Safari iOS).
-    signUp: async (challenge) => {
+    signUp: async (challenge, name) => {
       const cred = await navigator.credentials.create({
         publicKey: {
           challenge: unb64u(challenge),
           rp: { id: location.hostname, name: 'Capy Ví' },
-          user: { id: rand(16), name: `Capy Ví · ${new Date().toLocaleDateString('vi-VN')}`, displayName: 'Capy Ví' },
+          user: { id: rand(16), name, displayName: name }, // tên hiện trong ứng dụng Mật khẩu / bảng Face ID
           pubKeyCredParams: [{ type: 'public-key', alg: -7 }], // ES256: iCloud Keychain, Google Password Manager
           authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
           attestation: 'none',
@@ -102,6 +102,7 @@
       });
       last = { id: b64u(cred.rawId), prf: prfOf(cred) ?? null, via: 'create' };
       return JSON.stringify({
+        name,
         id: last.id,
         client_data: b64u(cred.response.clientDataJSON),
         attestation: b64u(cred.response.attestationObject),
@@ -109,7 +110,7 @@
     },
 
     // Đăng nhập: chọn passkey đã có trên máy / đồng bộ (iCloud, Google). Trả JSON gửi POST /api/auth/login.
-    signIn: async (challenge) => {
+    signIn: async (challenge, name) => {
       const cred = await navigator.credentials.get({
         publicKey: {
           challenge: unb64u(challenge),
@@ -120,6 +121,7 @@
       });
       last = { id: b64u(cred.rawId), prf: prfOf(cred) ?? null, via: 'get' };
       return JSON.stringify({
+        name: name || null,
         id: last.id,
         client_data: b64u(cred.response.clientDataJSON),
         authenticator_data: b64u(cred.response.authenticatorData),

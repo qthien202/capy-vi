@@ -7,6 +7,7 @@
 //!
 //! Phiên: token ngẫu nhiên trong cookie HttpOnly; D1 chỉ giữ SHA-256 của token.
 
+use capy_core::id;
 use capy_core::webauthn::{self, AuthData, ClientData, b64url_decode, b64url_encode};
 use js_sys::{Array, Function, JSON, Object, Reflect, Uint8Array};
 use serde::Deserialize;
@@ -201,6 +202,7 @@ async fn consume(db: &D1Database, challenge: &str, expires: i64) -> Result<bool>
 
 #[derive(Deserialize)]
 struct Register {
+    name: String,
     id: String,
     client_data: String,
     attestation: String,
@@ -212,6 +214,9 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     }
     let Ok(body) = req.json::<Register>().await else {
         return Response::error("Dữ liệu không hợp lệ", 400);
+    };
+    let Some(name) = id::username(&body.name) else {
+        return Response::error("Tên đăng nhập 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới", 422);
     };
     let db = ctx.d1("DB")?;
     let Some((challenge, expires)) = check_client(&req, &ctx, &body.client_data, "webauthn.create").await? else {
@@ -235,6 +240,10 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
         return Response::error("Passkey không hợp lệ", 400);
     }
 
+    let taken = db.prepare("SELECT 1 AS x FROM users WHERE name = ?1").bind(&[name.as_str().into()])?;
+    if taken.first::<serde_json::Value>(None).await?.is_some() {
+        return Response::error("Tên đăng nhập này đã có người dùng", 409);
+    }
     let taken = db.prepare("SELECT 1 AS x FROM credentials WHERE id = ?1").bind(&[cred_id.as_str().into()])?;
     if taken.first::<serde_json::Value>(None).await?.is_some() {
         return Response::error("Passkey này đã được đăng ký", 409);
@@ -259,8 +268,8 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     let t = now() as f64;
     let results = db
         .batch(vec![
-            db.prepare("INSERT INTO users (id, created_at) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM users) < ?3")
-                .bind(&[user.as_str().into(), t.into(), max.into()])?,
+            db.prepare("INSERT INTO users (id, created_at, name) SELECT ?1, ?2, ?4 WHERE (SELECT COUNT(*) FROM users) < ?3")
+                .bind(&[user.as_str().into(), t.into(), max.into(), name.as_str().into()])?,
             db.prepare(
                 "INSERT OR IGNORE INTO credentials (id, user_id, public_key, sign_count, created_at)
                  SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)",
@@ -281,11 +290,14 @@ pub async fn register(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     if changes(1) != Some(1) {
         return Response::error("Passkey này đã được đăng ký", 409);
     }
-    start_session(&db, &user).await
+    start_session(&db, &user, Some(&name)).await
 }
 
 #[derive(Deserialize)]
 struct Login {
+    /// Không bắt buộc: có thì passkey phải thuộc đúng tên này.
+    #[serde(default)]
+    name: Option<String>,
     id: String,
     client_data: String,
     authenticator_data: String,
@@ -308,17 +320,27 @@ pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> 
     #[derive(Deserialize)]
     struct Cred {
         user_id: String,
+        name: Option<String>,
         public_key: String,
         sign_count: f64,
     }
     let cred: Option<Cred> = db
-        .prepare("SELECT user_id, public_key, sign_count FROM credentials WHERE id = ?1")
+        .prepare(
+            "SELECT c.user_id, u.name, c.public_key, c.sign_count
+             FROM credentials c JOIN users u ON u.id = c.user_id WHERE c.id = ?1",
+        )
         .bind(&[body.id.as_str().into()])?
         .first(None)
         .await?;
     let Some(cred) = cred else {
         return Response::error("Passkey này chưa gắn với tài khoản nào", 401);
     };
+    // Gõ tên mà chọn passkey của tên khác (vd. hai người chung Apple ID) → từ chối.
+    if let Some(typed) = body.name.as_deref().map(str::trim).filter(|n| !n.is_empty())
+        && id::username(typed) != cred.name
+    {
+        return Response::error("Passkey này không thuộc tên đăng nhập đó", 401);
+    }
 
     let (Some(auth_bytes), Some(client_bytes), Some(sig), Some(key)) = (
         b64url_decode(&body.authenticator_data),
@@ -355,7 +377,7 @@ pub async fn login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> 
         .bind(&[body.id.as_str().into(), (auth.sign_count as f64).into()])?
         .run()
         .await?;
-    start_session(&db, &cred.user_id).await
+    start_session(&db, &cred.user_id, cred.name.as_deref()).await
 }
 
 pub async fn logout(req: Request, ctx: RouteContext<()>) -> Result<Response> {
@@ -394,7 +416,7 @@ async fn rp_id_hash(req: &Request) -> Result<[u8; 32]> {
     h.try_into().map_err(|_| "sha256".into())
 }
 
-async fn start_session(db: &D1Database, user: &str) -> Result<Response> {
+async fn start_session(db: &D1Database, user: &str, name: Option<&str>) -> Result<Response> {
     let token = b64url_encode(&random(32)?);
     let t = now() as f64;
     let yesterday = today() - 1.0;
@@ -406,7 +428,7 @@ async fn start_session(db: &D1Database, user: &str) -> Result<Response> {
             .bind(&[hash_token(&token).await?.into(), user.into(), (t + SESSION_MS as f64).into()])?,
     ])
     .await?;
-    let mut resp = Response::from_json(&serde_json::json!({ "user": user }))?;
+    let mut resp = Response::from_json(&serde_json::json!({ "user": user, "name": name }))?;
     resp.headers_mut().set(
         "Set-Cookie",
         &format!("{COOKIE}={token}; Path=/api; Max-Age={}; HttpOnly; Secure; SameSite=Strict", SESSION_MS / 1000),

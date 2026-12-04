@@ -39,27 +39,16 @@ pub fn Budget() -> impl IntoView {
 
         <section class="setting toy rise" style="--d:140ms" aria-labelledby="sync">
             <h2 id="sync">"Đồng bộ"</h2>
+            {(!prefs::username().is_empty()).then(|| view! { <p class="account">"Tài khoản: " <b>{prefs::username()}</b></p> })}
             <div class="sync-row" aria-live="polite">
                 <span class="dot" style=move || format!("--c:{}", status().0)></span>
                 <p>{move || status().1}</p>
+                // Chưa đăng nhập / chưa mở khóa thì app tự chuyển sang màn hình đăng nhập.
                 <button class="btn press" type="button"
                     prop:disabled=move || state.sync.get() == SyncStatus::Syncing
-                    on:click=move |_| match state.sync.get_untracked() {
-                        // Passkey phải được gọi ngay trong cú bấm (Safari iOS).
-                        SyncStatus::SignedOut | SyncStatus::Locked => sync::authenticate(state, false),
-                        _ => sync::trigger(state),
-                    }>
-                    {move || match state.sync.get() {
-                        SyncStatus::SignedOut => format!("Đăng nhập bằng {}", biometric()),
-                        SyncStatus::Locked => format!("Mở khóa bằng {}", biometric()),
-                        _ => "Đồng bộ".to_string(),
-                    }}
+                    on:click=move |_| sync::trigger(state)>
+                    "Đồng bộ"
                 </button>
-                <Show when=move || state.sync.get() == SyncStatus::SignedOut>
-                    <button class="btn light press" type="button" on:click=move |_| sync::authenticate(state, true)>
-                        "Tạo tài khoản mới"
-                    </button>
-                </Show>
             </div>
         </section>
 
@@ -68,7 +57,7 @@ pub fn Budget() -> impl IntoView {
 }
 
 /// Cách xác thực passkey trên máy này, để ghi đúng chữ trên nút.
-fn biometric() -> &'static str {
+pub fn biometric() -> &'static str {
     let ua = window().navigator().user_agent().unwrap_or_default();
     if ua.contains("iPhone") || ua.contains("iPad") {
         "Face ID"

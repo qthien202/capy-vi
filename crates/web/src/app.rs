@@ -4,8 +4,8 @@ use leptos_router::hooks::{use_location, use_navigate};
 use leptos_router::path;
 
 use crate::components::TabBar;
-use crate::pages::{Budget, Capture, ExpenseDetail, Feed, History, Onboarding, Stats, Today};
-use crate::state::AppState;
+use crate::pages::{Budget, Capture, ExpenseDetail, Feed, History, Login, Onboarding, Stats, Today};
+use crate::state::{AppState, SyncStatus};
 use crate::{prefs, sync, time};
 
 #[component]
@@ -44,13 +44,21 @@ fn Shell() -> impl IntoView {
     let location = use_location();
     let navigate = use_navigate();
 
+    // Thứ tự: giới thiệu → đăng nhập (khi máy chủ báo chưa đăng nhập / chưa mở khóa) → app.
+    // Offline thì không chặn: app vẫn ghi chi tiêu trên máy, đăng nhập khi có mạng.
+    let state = AppState::get();
     Effect::new(move |_| {
-        if !prefs::onboarded() && location.pathname.get() != "/welcome" {
-            navigate("/welcome", Default::default());
+        let path = location.pathname.get();
+        if !prefs::onboarded() {
+            if path != "/welcome" {
+                navigate("/welcome", Default::default());
+            }
+        } else if matches!(state.sync.get(), SyncStatus::SignedOut | SyncStatus::Locked) && path != "/login" {
+            navigate("/login", Default::default());
         }
     });
     let show_tabs = move || {
-        location.pathname.with(|p| !(p == "/capture" || p == "/welcome" || p.starts_with("/expense/")))
+        location.pathname.with(|p| !(p == "/capture" || p == "/welcome" || p == "/login" || p.starts_with("/expense/")))
     };
 
     // Vùng cuộn là .scroll (không phải window): đổi tab thì về đầu trang, còn quay lại từ màn
@@ -88,6 +96,7 @@ fn Shell() -> impl IntoView {
                 <Route path=path!("/stats") view=Stats />
                 <Route path=path!("/budget") view=Budget />
                 <Route path=path!("/welcome") view=Onboarding />
+                <Route path=path!("/login") view=Login />
             </Routes>
             </div>
             <Show when=show_tabs>
