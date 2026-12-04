@@ -52,17 +52,21 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ===== App shell =====
    Khung .app đứng yên; chỉ .scroll cuộn (nảy kiểu iOS ngay trong vùng nội dung, không lan ra trang).
    Tab bar là anh em của .scroll nên không bao giờ bị kéo theo khi cuộn hay nảy. */
+/* Status bar trong suốt: nội dung cuộn tràn ra sau giờ/pin. --top = phần bị status bar che. */
+:root { --top: env(safe-area-inset-top); }
+/* iOS 26.1 có lúc báo inset = 0 trong app ngoài màn hình chính (WebKit 301994) → chừa tối thiểu gần bằng status bar có Dynamic Island. */
+@media (display-mode: standalone) and (max-width: 599px) { :root { --top: max(env(safe-area-inset-top), 54px); } }
 .app { position: relative; max-width: 430px; height: 100dvh; margin: 0 auto; background: var(--bg); overflow: hidden; }
 .scroll {
   height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scrollbar-width: none;
-  padding: calc(env(safe-area-inset-top) + 24px) 20px 0;
+  padding: calc(var(--top) + 24px) 20px 0;
   display: flex; flex-direction: column; gap: 24px;
 }
 .scroll::-webkit-scrollbar { display: none; }
 /* Chừa chỗ cho tab bar để nội dung cuối không bị che */
 .app:has(> .tab-bar) .scroll { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
 @media (max-width: 599px) {
-  /* Trang không cuộn/nảy; cùng màu nền app → iOS tô status bar liền khối, chữ vẫn tối. */
+  /* Trang không cuộn/nảy; chỉ .scroll cuộn, chạy cả ra sau status bar. */
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
   .app { position: fixed; inset: 0; max-width: none; }
 }
@@ -70,6 +74,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   body { padding: 32px 0; }
   .app { width: 390px; height: 844px; border-radius: 52px; box-shadow: 0 0 0 10px var(--ink), 0 30px 60px rgba(27, 35, 64, .25); }
   .scroll { padding-top: 56px; }
+  .feed-head { scroll-margin-top: 56px; }
 }
 
 /* ===== Khối đồ chơi ===== */
