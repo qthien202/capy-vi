@@ -14,7 +14,7 @@ pub fn PhotoCard(expense: Expense, #[prop(optional)] show_price: bool, #[prop(de
 
     let href = format!("/expense/{}", expense.id);
     view! {
-        <a class="card-link press" href=href>
+        <a class="card-link" href=href>
         <figure class="polaroid wig" style=format!("--t:{tilt}deg;--d:-{}s", index as f32 * 1.3)>
             {match expense.photo_id {
                 Some(id) => view! { <PhotoImg id /> }.into_any(),

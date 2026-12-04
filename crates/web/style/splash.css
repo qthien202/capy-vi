@@ -1,6 +1,6 @@
 /* Splash khi mở app. Khung đầu tiên (blob + Capy đứng yên) trùng ảnh apple-touch-startup-image
-   do iOS hiện lúc khởi chạy, nên chuyển sang animation không bị giật. Màu viết thẳng để file
-   này tự đứng được (dùng cả khi render ảnh startup). */
+   do iOS hiện lúc khởi chạy (public/splash/*.png = ảnh chụp #splash khi tắt animation),
+   nên chuyển sang animation không bị giật. Màu viết thẳng để file này tự đứng được. */
 #splash {
   position: fixed; inset: 0; z-index: 100; overflow: hidden;
   background: #FBF6EC; color: #1B2340;
@@ -54,9 +54,6 @@
 @keyframes sp-fade { to { opacity: 1; } }
 @keyframes sp-dot { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
 @keyframes sp-morph { 50% { border-radius: 58% 42% 45% 55% / 42% 56% 44% 58%; } }
-
-/* Ảnh startup tĩnh: chỉ giữ khung đầu tiên */
-#splash.static * { animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   #splash *, #splash { animation: none !important; transition: opacity .3s !important; transform: none !important; }

@@ -53,18 +53,32 @@ fn Shell() -> impl IntoView {
         location.pathname.with(|p| !(p == "/capture" || p == "/welcome" || p.starts_with("/expense/")))
     };
 
-    // Vùng cuộn là .scroll (không phải window) nên tự đưa về đầu trang mỗi khi đổi tab.
+    // Vùng cuộn là .scroll (không phải window): đổi tab thì về đầu trang, còn quay lại từ màn
+    // chi tiết thì trả về đúng chỗ đang xem (vị trí cuộn được ghi lại theo từng trang).
     let scroll_ref = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        location.pathname.track();
+    let saved = StoredValue::new(std::collections::HashMap::<String, i32>::new());
+    let remember = move |_| {
         if let Some(el) = scroll_ref.get_untracked() {
-            el.set_scroll_top(0);
+            let top = el.scroll_top();
+            saved.update_value(|m| { m.insert(location.pathname.get_untracked(), top); });
         }
+    };
+    Effect::new(move |prev: Option<String>| {
+        let path = location.pathname.get();
+        let from_detail = prev.is_some_and(|p| p.starts_with("/expense/"));
+        let top = if from_detail { saved.with_value(|m| m.get(&path).copied().unwrap_or(0)) } else { 0 };
+        // Đợi một khung hình để trang mới render đủ chiều cao rồi mới cuộn.
+        request_animation_frame(move || {
+            if let Some(el) = scroll_ref.get_untracked() {
+                el.set_scroll_top(top);
+            }
+        });
+        path
     });
 
     view! {
         <main class="app">
-            <div class="scroll" node_ref=scroll_ref>
+            <div class="scroll" node_ref=scroll_ref on:scroll=remember>
             <Routes fallback=|| view! { <p class="empty">"Không tìm thấy trang này"</p> }>
                 <Route path=path!("/") view=Today />
                 <Route path=path!("/capture") view=Capture />
