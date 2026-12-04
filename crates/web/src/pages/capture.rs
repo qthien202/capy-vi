@@ -1,5 +1,6 @@
 //! Chụp → nhập → xong. Ba bước nằm cùng trang, CSS hiện bước theo `data-step`.
 
+use capy_core::expense::MAX_AMOUNT;
 use capy_core::{Category, Expense, expense, money, stats};
 use leptos::html;
 use leptos::prelude::*;
@@ -27,8 +28,6 @@ pub fn Capture() -> impl IntoView {
     let step = RwSignal::new(Step::Camera);
     let cam_on = RwSignal::new(false);
     let front = RwSignal::new(false);
-    let receipt = RwSignal::new(false);
-    let flash = RwSignal::new(false);
     let flashing = RwSignal::new(false);
     let stream = StoredValue::new_local(None::<MediaStream>);
     let shot = StoredValue::new_local(None::<Blob>);
@@ -38,6 +37,9 @@ pub fn Capture() -> impl IntoView {
     let category = RwSignal::new(Category::Food);
     let note = RwSignal::new(String::new());
     let saved = RwSignal::new(None::<Expense>);
+    let saving = RwSignal::new(false);
+    // Mỗi lần bật camera một số mới; stream về muộn của lượt cũ (đổi camera liên tục, đóng trang) bị tắt ngay.
+    let camera_run = StoredValue::new(0u32);
 
     let video = NodeRef::<html::Video>::new();
     let picker = NodeRef::<html::Input>::new();
@@ -56,21 +58,38 @@ pub fn Capture() -> impl IntoView {
         let want = step.get() == Step::Camera;
         let use_front = front.get();
         stop_camera();
+        camera_run.update_value(|n| *n += 1);
+        let run = camera_run.get_value();
         if let (true, Some(v)) = (want, video.get()) {
             spawn_local(async move {
-                if let Ok(s) = camera::start(&v, use_front).await {
-                    stream.set_value(Some(s));
-                    cam_on.set(true);
+                let Ok(s) = camera::start(&v, use_front).await else { return };
+                if camera_run.try_get_value() != Some(run) {
+                    camera::stop(&s); // trang đã đóng hoặc đã có lượt bật mới
+                    return;
                 }
+                stream.set_value(Some(s));
+                cam_on.set(true);
             });
         }
     });
-    on_cleanup(stop_camera);
+
+    // Ảnh xem trước: thu hồi object URL cũ mỗi khi thay ảnh để không giữ blob trong bộ nhớ.
+    let set_shot = move |blob: Option<Blob>| {
+        if let Some(old) = shot_url.get_untracked() {
+            let _ = web_sys::Url::revoke_object_url(&old);
+        }
+        shot_url.set(blob.as_ref().and_then(|b| web_sys::Url::create_object_url_with_blob(b).ok()));
+        shot.set_value(blob);
+    };
+    on_cleanup(move || {
+        stop_camera();
+        if let Some(Some(old)) = shot_url.try_get_untracked() {
+            let _ = web_sys::Url::revoke_object_url(&old);
+        }
+    });
 
     let show_shot = move |blob: Option<Blob>| {
-        let url = blob.as_ref().and_then(|b| web_sys::Url::create_object_url_with_blob(b).ok());
-        shot.set_value(blob);
-        shot_url.set(url);
+        set_shot(blob);
         step.set(Step::Form);
     };
 
@@ -99,6 +118,9 @@ pub fn Capture() -> impl IntoView {
     };
 
     let save = move |_| {
+        if saving.get_untracked() {
+            return; // chạm hai lần liên tiếp không tạo hai khoản chi
+        }
         let value = money::parse(&amount.get_untracked());
         if value == 0 {
             if let Some(el) = amount_input.get() {
@@ -119,6 +141,7 @@ pub fn Capture() -> impl IntoView {
             updated_at: now,
             deleted: false,
         };
+        saving.set(true);
         spawn_local(async move {
             if let (Some(id), Some(b)) = (&photo_id, &blob) {
                 let _ = crate::db::save_photo(id, b).await;
@@ -127,14 +150,14 @@ pub fn Capture() -> impl IntoView {
                 saved.set(Some(e));
                 step.set(Step::Done);
             }
+            saving.set(false);
         });
     };
 
     let reset = move |_| {
         amount.set(String::new());
         note.set(String::new());
-        shot.set_value(None);
-        shot_url.set(None);
+        set_shot(None);
         saved.set(None);
         step.set(Step::Camera);
     };
@@ -157,20 +180,6 @@ pub fn Capture() -> impl IntoView {
             <section class="step step-camera" aria-label="Chụp ảnh chi tiêu">
                 <div class="cam-top">
                     <a class="round-btn glass" href="/" aria-label="Đóng"><Icon name="close" /></a>
-                    <div class="seg glass" role="radiogroup" aria-label="Chế độ chụp">
-                        <label>
-                            <input type="radio" name="mode" prop:checked=move || !receipt.get() on:change=move |_| receipt.set(false) />
-                            <span>"Món đồ"</span>
-                        </label>
-                        <label>
-                            <input type="radio" name="mode" prop:checked=move || receipt.get() on:change=move |_| receipt.set(true) />
-                            <span>"Hóa đơn"</span>
-                        </label>
-                    </div>
-                    <button class="round-btn glass" id="flash" type="button" aria-label="Đèn flash"
-                        aria-pressed=move || flash.get().to_string() on:click=move |_| flash.update(|f| *f = !*f)>
-                        <Icon name="flash" />
-                    </button>
                 </div>
 
                 <div class="viewfinder">
@@ -181,7 +190,7 @@ pub fn Capture() -> impl IntoView {
                     </div>
                     <span class="corner tl"></span><span class="corner tr"></span>
                     <span class="corner bl"></span><span class="corner br"></span>
-                    <p class="hint">{move || if receipt.get() { "Để cả tờ hóa đơn nằm gọn trong khung" } else { "Đưa món đồ vào khung nha" }}</p>
+                    <p class="hint">"Đưa món đồ hoặc hóa đơn vào khung nha"</p>
                 </div>
 
                 <div class="cam-controls">
@@ -228,7 +237,7 @@ pub fn Capture() -> impl IntoView {
                     <div class="quick">
                         {QUICK.iter().map(|&q| view! {
                             <button class="press" type="button"
-                                on:click=move |_| amount.update(|a| *a = money::group(money::parse(a) + q))>
+                                on:click=move |_| amount.update(|a| *a = money::group((money::parse(a) + q).min(MAX_AMOUNT)))>
                                 {format!("+{}k", q / 1000)}
                             </button>
                         }).collect_view()}
@@ -253,7 +262,7 @@ pub fn Capture() -> impl IntoView {
                         on:input=move |ev| note.set(event_target_value(&ev)) />
                 </label>
 
-                <button class="btn press" type="button" on:click=save>"Ghi vào sổ"</button>
+                <button class="btn press" type="button" on:click=save disabled=saving>"Ghi vào sổ"</button>
             </section>
 
             // ---------- Bước 3: xong ----------
@@ -286,12 +295,9 @@ pub fn Capture() -> impl IntoView {
     }
 }
 
-/// UUID v4 từ `crypto.randomUUID()` có sẵn trong trình duyệt.
+/// UUID v4 từ `crypto.randomUUID()` (có trên mọi iOS Safari hỗ trợ PWA, cần HTTPS hoặc localhost).
 fn new_id() -> String {
-    window()
-        .crypto()
-        .map(|c| c.random_uuid())
-        .unwrap_or_else(|_| format!("{:08x}-0000-4000-8000-000000000000", js_sys::Math::random().to_bits() as u32))
+    window().crypto().expect("crypto").random_uuid()
 }
 
 fn event_target<T: JsCast>(ev: &leptos::ev::Event) -> T {

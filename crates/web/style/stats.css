@@ -5,7 +5,7 @@
 .stats-head .seg { display: flex; padding: 3px; border-radius: 999px; background: var(--card); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
 .stats-head .seg label { position: relative; }
 .stats-head .seg input { position: absolute; opacity: 0; }
-.stats-head .seg span { display: block; padding: 6px 16px; border-radius: 999px; font-size: calc(14rem / 17); font-weight: 800; color: var(--muted); transition: background .3s var(--spring), color .2s; }
+.stats-head .seg span { display: flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: 999px; font-size: calc(14rem / 17); font-weight: 800; color: var(--muted); transition: background .3s var(--spring), color .2s; }
 .stats-head .seg input:checked + span { background: var(--orange); color: var(--ink); }
 .stats-head .seg input:focus-visible + span { outline: 3px solid var(--orange); outline-offset: 2px; }
 

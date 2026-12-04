@@ -2,12 +2,12 @@
 .page-title { font-size: 30px; line-height: 1.1; font-weight: 800; }
 .sub { margin-top: 2px; font-size: calc(14rem / 17); font-weight: 700; }
 
-.calendar { padding: 14px 12px 16px; border-radius: 26px; }
+.calendar { padding: 14px 8px 16px; border-radius: 26px; }
 .month-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .month-head h2 { font-size: calc(19rem / 17); font-weight: 800; }
 .nav-btn { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--soft); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
 
-.weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .weekdays span { text-align: center; font-size: calc(12rem / 17); font-weight: 800; color: var(--muted); padding-bottom: 4px; }
 
 .day {

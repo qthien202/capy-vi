@@ -18,17 +18,10 @@
 .round-btn.big { width: 56px; height: 56px; }
 .step-camera .glass { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .25); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .4); }
 .round-btn.light { background: var(--card); color: var(--ink); border: var(--line); box-shadow: 0 3px 0 var(--ink); }
-#flash[aria-pressed="true"] { background: var(--drink); color: var(--ink); }
 
 /* ===== Bước 1: camera ===== */
 .step-camera { gap: 16px; position: relative; }
 .cam-top { display: flex; align-items: center; justify-content: space-between; }
-.seg { display: flex; padding: 3px; border-radius: 999px; }
-.seg label { position: relative; }
-.seg input { position: absolute; opacity: 0; }
-.seg span { display: block; padding: 7px 16px; border-radius: 999px; font-size: calc(14rem / 17); font-weight: 800; color: rgba(255, 255, 255, .8); transition: background .3s var(--spring), color .2s; }
-.seg input:checked + span { background: #FFF; color: var(--ink); }
-.seg input:focus-visible + span { outline: 3px solid var(--orange); outline-offset: 2px; }
 
 .viewfinder { position: relative; flex: 1; min-height: 360px; border-radius: 32px; overflow: hidden; background: #262F52; }
 .viewfinder video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -85,7 +78,7 @@
 .amount-row span { font-size: 28px; font-weight: 800; }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; }
 .quick button {
-  min-height: 38px; padding: 0 12px; border-radius: 12px; font-size: calc(14rem / 17); font-weight: 800;
+  min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: calc(14rem / 17); font-weight: 800;
   background: var(--drink); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
 }
 .quick .clear { background: var(--soft); }

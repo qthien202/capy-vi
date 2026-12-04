@@ -69,7 +69,7 @@
 .budget-input span { font-family: "Baloo 2", system-ui, sans-serif; font-size: 28px; font-weight: 800; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chips button {
-  min-height: 40px; padding: 0 14px; border-radius: 12px; font-weight: 800;
+  min-height: 44px; padding: 0 14px; border-radius: 12px; font-weight: 800;
   background: var(--card); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
 }
 .chips button[aria-pressed="true"] { background: var(--orange); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
