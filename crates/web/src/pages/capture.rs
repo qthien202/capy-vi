@@ -1,6 +1,6 @@
 //! Chụp → nhập → xong. Ba bước nằm cùng trang, CSS hiện bước theo `data-step`.
 
-use capy_core::expense::MAX_AMOUNT;
+use capy_core::expense::{MAX_AMOUNT, MAX_NOTE};
 use capy_core::{Category, Expense, expense, money, receipt, stats};
 use leptos::html;
 use leptos::prelude::*;
@@ -320,7 +320,7 @@ pub fn Capture() -> impl IntoView {
                         <summary>"Chữ trong ảnh"<span>" · chạm dòng để ghi chú"</span></summary>
                         <ul>
                             {move || ocr_lines.get().into_iter().map(|line| {
-                                let pick = line.clone();
+                                let pick: String = line.chars().take(MAX_NOTE).collect();
                                 view! { <li><button type="button" on:click=move |_| note.set(pick.clone())>{line}</button></li> }
                             }).collect_view()}
                         </ul>

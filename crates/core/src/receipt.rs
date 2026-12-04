@@ -3,67 +3,67 @@
 
 use crate::expense::MAX_AMOUNT;
 
-/// Dòng chứa tổng phải trả.
-const TOTAL: &[&str] = &[
-    "tổng", "tong", "total", "thanh toán", "thanh toan", "phải trả", "phai tra", "cộng", "cong tien",
-];
-/// Dòng có số tiền nhưng không phải tổng: tạm tính, tiền khách đưa, tiền thối, giảm giá, số lượng.
-const NOT_TOTAL: &[&str] = &[
+/// Nhãn của dòng tổng: dòng có nhãn mà có số thì lấy dòng cuối cùng (tổng cuối nằm dưới cùng).
+const TOTAL: &[&str] = &["tổng", "tong", "total", "thanh toán", "thanh toan", "phải trả", "phai tra", "cộng", "cong tien"];
+/// Luôn bỏ, kể cả khi có nhãn: tạm tính, tiền khách đưa, tiền thối.
+const NEVER: &[&str] = &[
     "tạm tính", "tam tinh", "subtotal", "sub total", "khách đưa", "khach dua", "tiền mặt", "tien mat",
-    "cash", "trả lại", "tra lai", "thối", "thoi lai", "change", "giảm", "giam gia", "discount",
-    "số lượng", "so luong", "qty", "thuế", "vat", "tax",
+    "cash", "trả lại", "tra lai", "thối", "thoi lai", "change",
 ];
+/// Chỉ bỏ ở bước dự phòng (dòng không có nhãn tổng): giảm giá, thuế, số lượng.
+const NOT_FALLBACK: &[&str] = &["giảm", "giam gia", "discount", "số lượng", "so luong", "qty", "thuế", "vat", "tax"];
 
 /// Số tiền phải trả: dòng "Tổng / Thanh toán" cuối cùng có số; không có thì lấy số lớn nhất được
-/// viết theo kiểu tiền (có dấu phân cách nghìn), bỏ qua dòng tiền khách đưa / tiền thối.
+/// viết theo kiểu tiền (có dấu phân cách nghìn), bỏ qua dòng tiền khách đưa / tiền thối / giảm giá.
 pub fn total(text: &str) -> Option<i64> {
-    let lines: Vec<String> = text.lines().map(str::to_lowercase).collect();
-    let usable = |l: &&String| !NOT_TOTAL.iter().any(|k| l.contains(k));
-    let labelled = lines.iter().filter(usable).filter(|l| TOTAL.iter().any(|k| l.contains(k)));
-    if let Some((a, _)) = labelled.filter_map(|l| amounts(l).last().copied()).next_back() {
+    let lines: Vec<String> = text.lines().map(str::to_lowercase).filter(|l| !NEVER.iter().any(|k| l.contains(k))).collect();
+    let has = |l: &str, keys: &[&str]| keys.iter().any(|k| l.contains(k));
+    if let Some((a, _)) = lines.iter().filter(|l| has(l, TOTAL)).filter_map(|l| amounts(l).last().copied()).next_back() {
         return Some(a);
     }
     // ponytail: đoán bằng số lớn nhất, đủ cho hóa đơn quán; người dùng sửa được trước khi lưu.
-    lines.iter().filter(usable).flat_map(|l| amounts(l)).filter(|&(_, grouped)| grouped).map(|(a, _)| a).max()
+    lines.iter().filter(|l| !has(l, NOT_FALLBACK)).flat_map(|l| amounts(l)).filter(|&(_, grouped)| grouped).map(|(a, _)| a).max()
 }
 
-/// Các số tiền trên một dòng, kèm cờ "viết có dấu phân cách nghìn" (125.000 / 125,000 / 125 000).
-/// Số < 1.000đ (số lượng, phần trăm, giờ) bị bỏ.
+/// Các số tiền ≥ 1.000đ trên một dòng, kèm cờ "viết có dấu phân cách nghìn".
+/// Một số chỉ dùng một loại dấu: 125.000 / 125,000 / 1 250 000; "2 150.000" là SL 2 và giá 150.000.
 fn amounts(line: &str) -> Vec<(i64, bool)> {
     let mut out = Vec::new();
-    let chars: Vec<char> = line.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        if !chars[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        // Gom một cụm: chữ số, và dấu . , hoặc khoảng trắng đơn nằm giữa các nhóm 3 chữ số.
-        let mut groups = vec![String::new()];
-        while i < chars.len() {
-            let c = chars[i];
-            if c.is_ascii_digit() {
-                groups.last_mut().unwrap().push(c);
-                i += 1;
-            } else if matches!(c, '.' | ',' | ' ')
-                && chars.get(i + 1..i + 4).is_some_and(|n| n.iter().all(char::is_ascii_digit))
-                && !chars.get(i + 4).is_some_and(char::is_ascii_digit)
-            {
-                groups.push(String::new());
-                i += 1;
-            } else {
-                break;
+    for run in line.split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ',' | ' '))) {
+        // Có cả khoảng trắng lẫn . , → khoảng trắng ngăn các số khác nhau.
+        let mixed = run.contains(' ') && run.contains(['.', ',']);
+        let pieces: Vec<&str> = if mixed { run.split(' ').collect() } else { vec![run] };
+        for piece in pieces {
+            match number(piece) {
+                Some(n) => out.push(n),
+                // "12 3" không phải một số nhóm nghìn → thử từng số
+                None if piece.trim().contains(' ') => out.extend(piece.split(' ').filter_map(number)),
+                None => {}
             }
         }
-        let grouped = groups.len() > 1 && groups[0].len() <= 3;
-        let digits: String = groups.concat();
-        if digits.len() <= 13 && (grouped || groups.len() == 1)
-            && let Ok(v) = digits.parse::<i64>()
-                && (1000..=MAX_AMOUNT).contains(&v) {
-                    out.push((v, grouped));
-                }
     }
     out
+}
+
+fn number(s: &str) -> Option<(i64, bool)> {
+    let s = s.trim_matches(|c| matches!(c, ' ' | '.' | ','));
+    let mut seps = s.chars().filter(|c| !c.is_ascii_digit());
+    let grouped = match seps.next() {
+        None => false,
+        Some(sep) => {
+            let groups: Vec<&str> = s.split(sep).collect();
+            if seps.any(|c| c != sep) || groups[0].is_empty() || groups[0].len() > 3 || groups[1..].iter().any(|g| g.len() != 3) {
+                return None;
+            }
+            true
+        }
+    };
+    let digits: String = s.chars().filter(char::is_ascii_digit).collect();
+    if digits.len() > 13 {
+        return None; // dài hơn MAX_AMOUNT: mã số, không phải tiền
+    }
+    let v: i64 = digits.parse().ok()?;
+    (1000..=MAX_AMOUNT).contains(&v).then_some((v, grouped))
 }
 
 #[cfg(test)]
@@ -81,6 +81,16 @@ mod tests {
         assert_eq!(total("TONG CONG: 125,000 d\nTIEN MAT 200,000"), Some(125_000));
         assert_eq!(total("Thanh toan 1 250 000"), Some(1_250_000));
         assert_eq!(total("Total 89000"), Some(89_000));
+        // Dòng tổng nhắc tới VAT / giảm giá vẫn là dòng tổng
+        assert_eq!(total("Cộng tiền hàng 100.000\nThuế VAT 10% 10.000\nTổng cộng thanh toán (đã gồm VAT) 110.000"), Some(110_000));
+        assert_eq!(total("Tổng tiền hàng 135.000\nTổng sau giảm giá 125.000"), Some(125_000));
+    }
+
+    #[test]
+    fn keeps_quantity_and_price_apart() {
+        assert_eq!(amounts("bia tiger 2 150.000"), vec![(150_000, true)]);
+        assert_eq!(total("Bia Tiger 2 150.000\nKhô mực 1 85.000"), Some(150_000));
+        assert_eq!(amounts("1 250 000 và 2 x 45,000"), vec![(1_250_000, true), (45_000, true)]);
     }
 
     #[test]
