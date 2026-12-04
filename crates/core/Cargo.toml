@@ -1,0 +1,11 @@
+[package]
+name = "capy-core"
+description = "Kiểu dữ liệu và logic dùng chung giữa app (web) và server (api)"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

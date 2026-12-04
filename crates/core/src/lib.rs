@@ -1,0 +1,10 @@
+//! Domain dùng chung: khoản chi, danh mục, định dạng tiền, gói đồng bộ.
+
+pub mod category;
+pub mod expense;
+pub mod id;
+pub mod money;
+pub mod sync;
+
+pub use category::Category;
+pub use expense::Expense;
