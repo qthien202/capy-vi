@@ -6,7 +6,7 @@ use leptos_router::path;
 use crate::components::TabBar;
 use crate::pages::{Budget, Capture, History, Onboarding, Stats, Today};
 use crate::state::AppState;
-use crate::{prefs, sync};
+use crate::{prefs, sync, time};
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -16,6 +16,21 @@ pub fn App() -> impl IntoView {
     // Có mạng trở lại → đồng bộ ngay.
     let state = AppState::get();
     let _ = window_event_listener(leptos::ev::online, move |_| sync::trigger(state));
+
+    // PWA trên iOS thường được mở lại từ nền chứ không khởi động lại: đồng bộ, và qua ngày thì làm mới.
+    let opened_on = time::ymd(time::now());
+    let _ = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().visibility_state() != web_sys::VisibilityState::Visible {
+            return;
+        }
+        // ponytail: qua ngày thì tải lại để mọi màn hình tính lại "hôm nay"; đổi sang signal ngày
+        // trong AppState nếu cần giữ dở dang (vd. đang nhập dở lúc nửa đêm).
+        if time::ymd(time::now()) != opened_on {
+            let _ = window().location().reload();
+            return;
+        }
+        sync::trigger(state);
+    });
 
     view! {
         <Router>

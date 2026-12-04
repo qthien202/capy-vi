@@ -44,7 +44,8 @@ fn PhotoImg(id: String) -> impl IntoView {
             class="photo"
             alt=""
             loading="lazy"
-            src=move || src.get().flatten().unwrap_or_else(|| fallback.clone())
+            // Đang đọc IndexedDB → chưa gán src; không có trên máy → tải từ server.
+            src=move || src.get().map(|u| u.unwrap_or_else(|| fallback.clone()))
         />
     }
 }

@@ -77,6 +77,36 @@ pub async fn save_expense(e: &Expense, pending: bool) -> Res<()> {
     Ok(())
 }
 
+/// Server đã nhận `sent`: bỏ khỏi hàng chờ, trừ khi người dùng vừa sửa tiếp.
+/// Đọc và xóa trong cùng một transaction để một lần lưu không chen vào giữa.
+pub async fn ack_sent(sent: &Expense) -> Res<()> {
+    let db = db().await?;
+    let tx = db.transaction(&[EXPENSES, OUTBOX], TransactionMode::ReadWrite).map_err(err)?;
+    let key: JsValue = sent.id.as_str().into();
+    let cur = tx.store(EXPENSES).map_err(err)?.get(key.clone()).await.map_err(err)?;
+    let cur: Option<Expense> = cur.and_then(|v| serde_wasm_bindgen::from_value(v).ok());
+    if cur.is_none_or(|c| c.updated_at == sent.updated_at) {
+        tx.store(OUTBOX).map_err(err)?.delete(key).await.map_err(err)?;
+    }
+    tx.done().await.map_err(err)?;
+    Ok(())
+}
+
+/// Nhận bản từ máy khác nếu không cũ hơn bản trên máy (một transaction). Trả về `true` nếu đã ghi.
+pub async fn merge_incoming(e: &Expense) -> Res<bool> {
+    let db = db().await?;
+    let tx = db.transaction(&[EXPENSES], TransactionMode::ReadWrite).map_err(err)?;
+    let store = tx.store(EXPENSES).map_err(err)?;
+    let local = store.get(e.id.as_str().into()).await.map_err(err)?;
+    let local: Option<Expense> = local.and_then(|v| serde_wasm_bindgen::from_value(v).ok());
+    let apply = local.is_none_or(|l| !l.newer_than(e));
+    if apply {
+        store.put(&to_js(e)?, None).await.map_err(err)?;
+    }
+    tx.done().await.map_err(err)?;
+    Ok(apply)
+}
+
 pub async fn save_photo(id: &str, blob: &Blob) -> Res<()> {
     let db = db().await?;
     let tx = db.transaction(&[PHOTOS, PHOTO_OUTBOX], TransactionMode::ReadWrite).map_err(err)?;
