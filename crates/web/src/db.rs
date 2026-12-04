@@ -107,6 +107,11 @@ pub async fn merge_incoming(e: &Expense) -> Res<bool> {
     Ok(apply)
 }
 
+/// Id mới cho khoản chi / ảnh: UUID v4 từ `crypto.randomUUID()` (cần HTTPS hoặc localhost).
+pub fn new_id() -> String {
+    leptos::prelude::window().crypto().expect("crypto").random_uuid()
+}
+
 pub async fn save_photo(id: &str, blob: &Blob) -> Res<()> {
     let db = db().await?;
     let tx = db.transaction(&[PHOTOS, PHOTO_OUTBOX], TransactionMode::ReadWrite).map_err(err)?;
