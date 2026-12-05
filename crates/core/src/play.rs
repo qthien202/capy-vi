@@ -80,6 +80,18 @@ pub const WEARS: [Wear; 8] = [
     Wear { key: "vuongmien", name: "Vương miện", goal: Goal::Streak(30) },
 ];
 
+/// Hũ tiết kiệm: còn `left` thì mất bao nhiêu ngày nữa nếu để dành như các ngày đã xong gần đây
+/// (`recent`, cuối là hôm nay — không tính). Chưa để dành được gì → không đoán.
+pub fn eta_days(left: i64, recent: &[Day], budget: i64) -> Option<i64> {
+    let done = &recent[..recent.len().saturating_sub(1)];
+    let saved: i64 = done.iter().filter(|d| d.logged && d.spent <= budget).map(|d| budget - d.spent).sum();
+    if left <= 0 || saved <= 0 || done.is_empty() {
+        return None;
+    }
+    let per_day = saved as f64 / done.len() as f64;
+    Some((left as f64 / per_day).ceil() as i64)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mood {
     Happy,
@@ -157,6 +169,16 @@ mod tests {
         let open: Vec<&str> = WEARS.iter().filter(|w| w.goal.done(&p)).map(|w| w.key).collect();
         assert_eq!(open, ["quyt", "nonla", "kinh"]);
         assert_eq!(Goal::Photos(10).status(&p), (4, 10));
+    }
+
+    #[test]
+    fn jar_estimate() {
+        // 3 ngày đã xong để dành 200 + 0 + 100 = 300 → 100/ngày
+        let recent = [d(100), d(400), d(200), d(0)];
+        assert_eq!(eta_days(250, &recent, 300), Some(3));
+        assert_eq!(eta_days(0, &recent, 300), None);
+        assert_eq!(eta_days(100, &[d(500), d(0)], 300), None);
+        assert_eq!(eta_days(100, &[], 300), None);
     }
 
     #[test]
