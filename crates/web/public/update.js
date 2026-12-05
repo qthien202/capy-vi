@@ -1,9 +1,11 @@
 // App mở từ Màn hình chính trên iOS không tải lại khi quay về từ nền, nên cứ chạy bản cũ trong bộ nhớ.
-// Mỗi lần app hiện lại (cách lần kiểm trước ≥ 1 phút): tải trang chủ, so tên file WASM (có hash của bản
-// build); khác → tải lại app. Không tải lại giữa lúc đang chụp / sửa một khoản chi để khỏi mất dữ liệu đang nhập.
+// Mỗi lần app hiện lại (cách lần kiểm trước ≥ 1 phút): tải trang chủ, so các file có hash của bản build
+// (WASM, JS, CSS); khác → tải lại app. Không tải lại khi đang chụp / sửa khoản chi, mở sheet hay đang gõ.
 (() => {
-  const mine = () => document.querySelector('link[href$="_bg.wasm"]')?.getAttribute('href');
-  const busy = () => /^\/(capture|expense\/)/.test(location.pathname) || document.querySelector('dialog[open]');
+  // Tên file Trunk gắn hash 16 ký tự: capy-web-<hash>.js, app-<hash>.css, …_bg.wasm
+  const hashed = (html) => [...html.matchAll(/(?:href|src)="(\/[^"]+-[0-9a-f]{16}[^"]*)"/g)].map((m) => m[1]).sort().join(' ');
+  const busy = () => /^\/(capture|expense\/)/.test(location.pathname) || document.querySelector('dialog[open]')
+    || document.activeElement?.matches('input, textarea');
   let last = Date.now();
 
   async function check() {
@@ -11,8 +13,8 @@
     last = Date.now();
     try {
       const html = await (await fetch('/', { cache: 'no-store' })).text();
-      const live = html.match(/href="([^"]+_bg\.wasm)"/)?.[1];
-      if (live && mine() && live !== mine()) location.reload();
+      const live = hashed(html), mine = hashed(document.documentElement.outerHTML);
+      if (live && mine && live !== mine) location.reload();
     } catch { /* offline: thử lại lần sau */ }
   }
 
