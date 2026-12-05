@@ -18,4 +18,4 @@ pub use jar::SavingsJar;
 pub use photo::{PhotoCard, PhotoImg};
 pub use recap::{Period, RecapStory, build as build_recap, open as open_recap};
 pub use tab_bar::TabBar;
-pub use wardrobe::{UnlockBanner, Wardrobe, WeekChallenge, open as open_wardrobe, worn};
+pub use wardrobe::{UnlockBanner, Wardrobe, open as open_wardrobe, worn};
