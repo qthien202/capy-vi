@@ -1,7 +1,7 @@
-//! Tủ đồ của Capy, banner mở khóa món mới, thử thách tuần (trang Hôm nay).
+//! Tủ đồ của Capy, banner mở khóa món mới (trang Hôm nay).
 
 use capy_core::money;
-use capy_core::play::{self, Goal, Mood, Progress, WEARS};
+use capy_core::play::{Goal, Mood, Progress, WEARS};
 use leptos::html;
 use leptos::prelude::*;
 
@@ -107,30 +107,5 @@ pub fn UnlockBanner(sheet: NodeRef<html::Dialog>, #[prop(into)] progress: Signal
                 </span>
             </button>
         </Show>
-    }
-}
-
-#[component]
-pub fn WeekChallenge(#[prop(into)] state: Signal<(&'static play::Challenge, usize)>) -> impl IntoView {
-    let pct = move || {
-        let (c, have) = state.get();
-        have * 100 / c.need.max(1)
-    };
-    let done = move || {
-        let (c, have) = state.get();
-        have >= c.need
-    };
-    view! {
-        <section class="challenge toy rise" class:done=done style="--d:120ms" aria-labelledby="challenge-title">
-            <div class="challenge-head">
-                <h2 id="challenge-title">"Thử thách tuần"</h2>
-                <span class="num">{move || { let (c, have) = state.get(); format!("{have}/{}", c.need) }}</span>
-            </div>
-            <p class="challenge-goal">{move || state.get().0.title}</p>
-            <div class="bar" role="progressbar" aria-label="Tiến độ thử thách" aria-valuemin="0" aria-valuemax="100" aria-valuenow=pct>
-                <span style=move || format!("width:{}%", pct())></span>
-            </div>
-            <p class="muted challenge-note">{move || if done() { "Xong rồi! Capy tự hào về bạn lắm 🧡" } else { "Thử thách mới vào mỗi thứ Hai" }}</p>
-        </section>
     }
 }

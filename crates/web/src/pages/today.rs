@@ -5,7 +5,7 @@ use leptos::html;
 use leptos::prelude::*;
 
 use crate::components::{
-    Capy, ExpenseRow, Icon, Period, PhotoCard, RecapStory, UnlockBanner, Wardrobe, WeekChallenge, build_recap, open_recap, open_wardrobe, worn,
+    Capy, ExpenseRow, Icon, Period, PhotoCard, RecapStory, UnlockBanner, Wardrobe, build_recap, open_recap, open_wardrobe, worn,
 };
 use crate::state::AppState;
 use crate::{prefs, time};
@@ -44,15 +44,28 @@ pub fn Today() -> impl IntoView {
             play::challenge(crate::play::week_no(now), &crate::play::days(v, mon, now), budget.get(), crate::play::photos(v, mon, sun))
         })
     });
-    let pct = move || (total.get() * 100 / budget.get().max(1)).clamp(0, 100);
-    let left_text = move || {
-        let left = budget.get() - total.get();
-        if left >= 0 {
-            format!("Còn {} / {}", money::vnd(left), money::vnd(budget.get()))
-        } else {
-            format!("Lố {} rồi nè!", money::vnd(-left))
-        }
+    let pct = move || total.get() * 100 / budget.get().max(1);
+    let left = move || budget.get() - total.get();
+    // Tiền còn lại = chồng xu cạnh Capy (0–5 đồng).
+    let coins = move || ((left().max(0) * 5 + budget.get().max(1) - 1) / budget.get().max(1)).clamp(0, 5) as usize;
+    let coin_text = move || if left() >= 0 { format!("còn {}", money::short(left())) } else { format!("lố {}", money::short(-left())) };
+    let line = move || match (total.get(), mood.get()) {
+        (0, _) => "Ví còn nguyên, Capy vui lắm!",
+        (_, play::Mood::Happy) => "Ví còn dày lắm, cứ vậy nha! 😌",
+        (_, play::Mood::Worried) => "Sắp chạm ngân sách rồi, chậm lại xíu nha 😬",
+        (_, play::Mood::Sad) => "Lố rồi… mai mình cố nha 🥲",
     };
+    let night = !(5..18).contains(&time::hour(now));
+    let jar = prefs::jar();
+    let jar_pct = Memo::new({
+        let jar = jar.clone();
+        move |_| {
+            let j = jar.as_ref()?;
+            let saved = state.expenses.with(|v| play::progress(&crate::play::days(v, j.start, now), budget.get(), 0).saved);
+            Some((saved * 100 / j.target.max(1)).clamp(0, 100))
+        }
+    });
+    let jar_name = jar.map_or_else(|| "đặt mục tiêu".to_string(), |j| j.name);
 
     view! {
         <header class="home-head rise">
@@ -60,35 +73,38 @@ pub fn Today() -> impl IntoView {
                 <p class="muted date">{time::long_date(now)}</p>
                 <h1>{greeting(now)}</h1>
             </div>
-            <Show when=move || { streak.get() >= 2 }>
-                <span class="pill" aria-label=move || format!("Chuỗi {} ngày ghi chi tiêu", streak.get())>
-                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path d="M12 2.5c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4 2.4-5.2.2 1.6.9 2.6 1.9 3C10.5 8.6 11 5.4 12 2.5z" fill="#FF7A1A" stroke="#1B2340" stroke-width="1.6"></path>
-                    </svg>
-                    {move || format!("{} ngày", streak.get())}
-                </span>
-            </Show>
+            <a class="me press" href="/budget" aria-label="Tài khoản và ngân sách">
+                <img src=format!("/img/avatars/{}.svg", prefs::avatar()) alt="" width="48" height="48" />
+            </a>
         </header>
 
-        <section class="summary rise" style="--d:80ms" aria-label="Tổng chi hôm nay"
+        <section class="room rise" style="--d:60ms" aria-label="Capy hôm nay" class:night=night
             class:worried=move || mood.get() == play::Mood::Worried class:sad=move || mood.get() == play::Mood::Sad>
-            <div class="summary-text">
-                <p class="label">"Hôm nay đã tiêu"</p>
-                <p class="num total">{move || money::vnd(total.get())}</p>
-                <div class="bar" role="progressbar" aria-label="Đã dùng ngân sách ngày"
-                    aria-valuemin="0" aria-valuemax="100" aria-valuenow=pct>
-                    <span style=move || format!("width:{}%", pct())></span>
-                </div>
-                <p class="label">{left_text}</p>
-            </div>
-            <button type="button" class="mascot-stage" aria-label="Tủ đồ của Capy" on:click=move |_| open_wardrobe(wardrobe)>
-                <svg class="coin" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="#FFD84D" stroke="#1B2340" stroke-width="2"></circle>
-                    <path d="M12 8v8" stroke="#1B2340" stroke-width="2" stroke-linecap="round"></path>
-                </svg>
-                <span class="bob"><Capy mood wear=Signal::derive(move || worn(&wear.get(), &progress.get()).to_string()) /></span>
+            <span class="room-window" aria-hidden="true"><span class="sky-dot"></span></span>
+            <svg class="room-plant" viewBox="0 0 44 60" aria-hidden="true" fill="none" stroke="#1B2340" stroke-width="2.5" stroke-linejoin="round">
+                <path d="M22 34C10 30 6 18 10 8c8 4 12 14 12 26zM22 34c12-4 16-16 12-26-8 4-12 14-12 26z" fill="#2EC4A0"></path>
+                <path d="M10 34h24l-3 22H13z" fill="#FF7A1A"></path>
+            </svg>
+            <span class="room-floor" aria-hidden="true"></span>
+            <button type="button" class="room-capy" aria-label="Tủ đồ của Capy" on:click=move |_| open_wardrobe(wardrobe)>
+                <span class="bob"><Capy mood wear=Signal::derive(move || worn(&wear.get(), &progress.get()).to_string()) size=140 /></span>
             </button>
+            <div class="coins" aria-hidden="true">
+                <span class="coin-tag">{coin_text}</span>
+                {move || (0..coins()).map(|i| view! { <i style=format!("--i:{i}")></i> }).collect_view()}
+            </div>
+            <div class="talk">
+                <p class="talk-kicker">"Hôm nay đã tiêu"</p>
+                <p class="num talk-total">{move || money::vnd(total.get())}</p>
+                <p class="talk-line">{line}</p>
+                <p class="talk-left">{move || if left() >= 0 { format!("Còn {}", money::vnd(left())) } else { format!("Lố {}", money::vnd(-left())) }}</p>
+            </div>
         </section>
+        <div class="meter rise" style="--d:100ms" role="progressbar" aria-label="Đã dùng ngân sách ngày"
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow=move || pct().clamp(0, 100)>
+            {(0..10i64).map(|i| view! { <i class:on=move || { pct() > i * 10 } style=format!("--i:{i}")></i> }).collect_view()}
+        </div>
+
         <Wardrobe sheet=wardrobe wear progress />
         <UnlockBanner sheet=wardrobe progress />
         <Show when=move || show_recap.get()>
@@ -105,14 +121,35 @@ pub fn Today() -> impl IntoView {
             </button>
         </Show>
         <RecapStory sheet=story period=last_week />
-        <WeekChallenge state=challenge />
 
-        <section class="rise" style="--d:160ms" aria-labelledby="moments">
+        <div class="tiles rise" style="--d:140ms">
+            <div class="tile streak" role="group" aria-label=move || format!("Chuỗi {} ngày ghi chi tiêu", streak.get())>
+                <span class="tile-ico" aria-hidden="true">"🔥"</span>
+                <span class="num">{move || streak.get()}</span>
+                <span class="tile-text">"ngày liền"</span>
+            </div>
+            <a class="tile jar press" href="/budget" aria-label=move || match jar_pct.get() {
+                Some(p) => format!("Hũ tiết kiệm {p}%"),
+                None => "Đặt hũ tiết kiệm".into(),
+            }>
+                <span class="tile-ico" aria-hidden="true">"🫙"</span>
+                <span class="num">{move || jar_pct.get().map_or("Hũ".into(), |p| format!("{p}%"))}</span>
+                <span class="tile-text">{jar_name}</span>
+            </a>
+            <div class="tile chal" role="group" class:done=move || { let (c, have) = challenge.get(); have >= c.need }
+                aria-label=move || { let (c, have) = challenge.get(); format!("Thử thách tuần: {}, {have}/{}", c.title, c.need) }>
+                <span class="tile-ico" aria-hidden="true">"🏆"</span>
+                <span class="num">{move || { let (c, have) = challenge.get(); format!("{}/{}", have.min(c.need), c.need) }}</span>
+                <span class="tile-text">{move || challenge.get().0.title}</span>
+            </div>
+        </div>
+
+        <section class="rise" style="--d:180ms" aria-labelledby="moments">
             <div class="section-head">
-                <h2 id="moments">"Khoảnh khắc hôm nay"</h2>
+                <h2 id="moments">"Khoảnh khắc" <span class="tag">"HÔM NAY"</span></h2>
                 <a href="/history">"Xem lịch ảnh"</a>
             </div>
-            <div class="moments">
+            <div class="moments board">
                 <a class="add-shot press" href="/capture">
                     <span class="bubble"><Icon name="plus" /></span>
                     "Chụp thêm"
