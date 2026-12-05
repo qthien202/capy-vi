@@ -113,7 +113,7 @@ pub fn SavingsJar() -> impl IntoView {
                 </div>
             }>
                 <p class="muted">"Để dành cho điều gì đó? Phần ngân sách mỗi ngày chưa dùng sẽ rơi vào hũ."</p>
-                <label class="field jar-field">
+                <label class="field toy jar-field">
                     <span>"Mục tiêu"</span>
                     <input type="text" maxlength="30" placeholder="vd. Tai nghe mới" enterkeyhint="done"
                         prop:value=name on:input=move |ev| name.set(event_target_value(&ev)) />
