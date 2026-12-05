@@ -10,6 +10,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use super::capy::svg;
+use super::wardrobe::worn;
 use super::{Icon, PhotoImg};
 use crate::state::AppState;
 use crate::{prefs, time};
@@ -61,8 +62,10 @@ pub fn build(p: &Period) -> Option<Recap> {
     let now = time::now();
     state.expenses.with(|v| {
         let items = stats::in_range(v, p.from, p.to);
-        let prev = capy_core::expense::total(&stats::in_range(v, p.prev.0, p.prev.1));
         let finished = p.to <= now;
+        // Kỳ đang dở: so với cùng khoảng thời gian đã qua của kỳ trước, không phải cả kỳ.
+        let prev_to = if finished { p.prev.1 } else { (p.prev.0 + (now - p.from)).min(p.prev.1) };
+        let prev = capy_core::expense::total(&stats::in_range(v, p.prev.0, prev_to));
         let days = crate::play::days(v, p.from, now.min(p.to - 1));
         recap::recap(&items, prev, &days, finished, state.budget.get())
     })
@@ -75,7 +78,7 @@ fn upper_first(s: &str) -> String {
 
 fn mood(grade: char) -> Mood {
     match grade {
-        'A' | 'B' => Mood::Happy,
+        'A' | 'B' | '–' => Mood::Happy,
         'C' => Mood::Worried,
         _ => Mood::Sad,
     }
@@ -85,7 +88,8 @@ fn change_text(r: &Recap) -> String {
     match recap::change(r.total, r.prev) {
         Some(c) if c < 0 => format!("Ít hơn kỳ trước {}% 🎉", -c),
         Some(c) if c > 0 => format!("Nhiều hơn kỳ trước {c}%"),
-        Some(_) => "Bằng đúng kỳ trước".into(),
+        Some(_) if r.total == r.prev => "Bằng đúng kỳ trước".into(),
+        Some(_) => "Gần bằng kỳ trước".into(),
         None => String::new(),
     }
 }
@@ -95,6 +99,7 @@ fn grade_text(g: char) -> &'static str {
         'A' => "Xuất sắc! Capy muốn học bạn cách giữ ví",
         'B' => "Giỏi lắm, thêm chút nữa là điểm A",
         'C' => "Tạm ổn — kỳ sau mình cố thêm nha",
+        '–' => "Kỳ mới bắt đầu — hết ngày đầu tiên Capy mới chấm nha",
         _ => "Ví hơi mỏng rồi, Capy ôm bạn một cái 🫂",
     }
 }
@@ -116,7 +121,13 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
         }
     };
     let label = move || period.with(|p| p.label.clone());
-    let wear = prefs::wear();
+    // Món đang đội (còn mở khóa), như trên trang Hôm nay.
+    let wear = Memo::new(move |_| {
+        let state = AppState::get();
+        let now = time::now();
+        let p = state.expenses.with(|v| capy_core::play::progress(&crate::play::all_days(v, now), state.budget.get(), crate::play::photos(v, i64::MIN, i64::MAX)));
+        worn(&prefs::wear(), &p).to_string()
+    });
 
     let share = move |_| {
         let Some(r) = data.get_untracked() else { return };
@@ -129,7 +140,7 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
                 format!("{} khoản chi · {}/{} ngày không lố", r.count, r.under, r.days),
                 r.top.map(|(c, a)| format!("Nhiều nhất: {} {}", c.label(), money::vnd(a))).unwrap_or_default(),
             ],
-            svg: svg(mood(r.grade), &prefs::wear()),
+            svg: svg(mood(r.grade), &wear.get_untracked()),
             color: COLORS[0],
         };
         let Ok(js) = serde_wasm_bindgen::to_value(&card) else { return };
@@ -146,7 +157,7 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
         let Some(r) = data.get() else {
             return view! {
                 <div class="story-body">
-                    <span class="story-capy" inner_html=svg(Mood::Happy, &wear)></span>
+                    <span class="story-capy" inner_html=svg(Mood::Happy, &wear.get_untracked())></span>
                     <h2>"Chưa có gì để recap"</h2>
                     <p>{format!("Ghi vài khoản chi {} rồi quay lại nha!", label())}</p>
                 </div>
@@ -157,7 +168,7 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
             0 => view! {
                 <div class="story-body">
                     <p class="story-kicker">{format!("Recap {}", label())}</p>
-                    <span class="story-capy" inner_html=svg(mood(r.grade), &wear)></span>
+                    <span class="story-capy" inner_html=svg(mood(r.grade), &wear.get_untracked())></span>
                     <h2>"Capy tổng kết cho bạn nè!"</h2>
                     <p>{format!("{} khoản chi đã ghi", r.count)}</p>
                 </div>

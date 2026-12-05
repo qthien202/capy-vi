@@ -49,8 +49,13 @@
     const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
     const file = new File([blob], `capy-recap.png`, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); } catch { /* người dùng hủy */ }
-      return;
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return; // người dùng hủy
+        // NotAllowedError: Safari hết "lượt chạm" trong lúc vẽ ảnh → tải về thay vì im lặng.
+      }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = file.name; a.click();

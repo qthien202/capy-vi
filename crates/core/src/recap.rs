@@ -6,7 +6,7 @@ use crate::{Category, Expense, expense, stats};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recap {
     pub total: i64,
-    /// Tổng của kỳ trước (cùng độ dài) để so sánh.
+    /// Tổng của kỳ trước (kỳ đang dở: cùng khoảng thời gian đã qua) để so sánh.
     pub prev: i64,
     pub count: usize,
     pub top: Option<(Category, i64)>,
@@ -25,7 +25,7 @@ pub fn recap(items: &[Expense], prev: i64, days: &[Day], finished: bool, budget:
     }
     let done = if finished { days } else { &days[..days.len().saturating_sub(1)] };
     let under = done.iter().filter(|d| d.logged && d.spent <= budget).count();
-    let ratio = if done.is_empty() { 1.0 } else { under as f64 / done.len() as f64 };
+    let ratio = under as f64 / done.len().max(1) as f64;
     Some(Recap {
         total: expense::total(items),
         prev,
@@ -35,6 +35,7 @@ pub fn recap(items: &[Expense], prev: i64, days: &[Day], finished: bool, budget:
         under,
         days: done.len(),
         grade: match ratio {
+            _ if done.is_empty() => '–', // ngày đầu của kỳ: chưa có ngày nào xong để chấm
             r if r >= 0.85 => 'A',
             r if r >= 0.6 => 'B',
             r if r >= 0.3 => 'C',
@@ -79,6 +80,7 @@ mod tests {
         assert_eq!((r.under, r.days, r.grade), (1, 2, 'C')); // hôm nay chưa tính
         assert_eq!(recap(&items, 0, &[d(100), d(400), d(50)], true, 300).unwrap().days, 3);
         assert_eq!(recap(&[], 0, &[], true, 300), None);
+        assert_eq!(recap(&items, 0, &[d(500)], false, 300).unwrap().grade, '–');
     }
 
     #[test]
