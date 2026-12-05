@@ -3,7 +3,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::components::BudgetPicker;
+use crate::components::{BudgetPicker, SavingsJar};
 use crate::state::{AppState, SyncStatus};
 use crate::{prefs, sync, time};
 
@@ -45,6 +45,8 @@ pub fn Budget() -> impl IntoView {
                 format!("Cả tháng {} là {}", m + 1, money::vnd(state.budget.get() * time::days_in_month(y, m) as i64))
             }}</p>
         </section>
+
+        <SavingsJar />
 
         <section class="setting toy rise" style="--d:140ms" aria-labelledby="sync">
             <h2 id="sync">"Đồng bộ"</h2>

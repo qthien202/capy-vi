@@ -11,6 +11,7 @@ const AVATAR: &str = "capy.avatar";
 const WEAR: &str = "capy.wear";
 const SEEN: &str = "capy.seen_wears";
 const RECAP: &str = "capy.recap_seen";
+const JAR: &str = "capy.jar";
 pub const DEFAULT_BUDGET: i64 = 300_000;
 
 fn storage() -> Option<Storage> {
@@ -96,10 +97,33 @@ pub fn set_recap_seen(week: i64) {
     set(RECAP, &week.to_string());
 }
 
+/// Hũ tiết kiệm: mục tiêu, số tiền, ngày bắt đầu góp (ms).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Jar {
+    pub name: String,
+    pub target: i64,
+    pub start: i64,
+}
+
+pub fn jar() -> Option<Jar> {
+    serde_json::from_str(&get(JAR)?).ok()
+}
+
+pub fn set_jar(jar: Option<&Jar>) {
+    match jar.and_then(|j| serde_json::to_string(j).ok()) {
+        Some(v) => set(JAR, &v),
+        None => {
+            if let Some(s) = storage() {
+                let _ = s.remove_item(JAR);
+            }
+        }
+    }
+}
+
 /// Đăng xuất: quên tài khoản trên máy này (giữ ngân sách và đã xem giới thiệu).
 pub fn forget_account() {
     if let Some(s) = storage() {
-        for k in [CURSOR, USERNAME, AVATAR, WEAR, SEEN, RECAP] {
+        for k in [CURSOR, USERNAME, AVATAR, WEAR, SEEN, RECAP, JAR] {
             let _ = s.remove_item(k);
         }
     }

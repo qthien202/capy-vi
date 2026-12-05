@@ -122,12 +122,17 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
     };
     let label = move || period.with(|p| p.label.clone());
     // Món đang đội (còn mở khóa), như trên trang Hôm nay.
-    let wear = Memo::new(move |_| {
-        let state = AppState::get();
-        let now = time::now();
-        let p = state.expenses.with(|v| capy_core::play::progress(&crate::play::all_days(v, now), state.budget.get(), crate::play::photos(v, i64::MIN, i64::MAX)));
-        worn(&prefs::wear(), &p).to_string()
-    });
+    // Đọc lúc vẽ thẻ (không theo dõi) để luôn đúng món vừa đổi trong tủ đồ.
+    let wear = move || {
+        untrack(|| {
+            let state = AppState::get();
+            let now = time::now();
+            let p = state.expenses.with(|v| {
+                capy_core::play::progress(&crate::play::all_days(v, now), state.budget.get(), crate::play::photos(v, i64::MIN, i64::MAX))
+            });
+            worn(&prefs::wear(), &p).to_string()
+        })
+    };
 
     let share = move |_| {
         let Some(r) = data.get_untracked() else { return };
@@ -140,7 +145,7 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
                 format!("{} khoản chi · {}/{} ngày không lố", r.count, r.under, r.days),
                 r.top.map(|(c, a)| format!("Nhiều nhất: {} {}", c.label(), money::vnd(a))).unwrap_or_default(),
             ],
-            svg: svg(mood(r.grade), &wear.get_untracked()),
+            svg: svg(mood(r.grade), &wear()),
             color: COLORS[0],
         };
         let Ok(js) = serde_wasm_bindgen::to_value(&card) else { return };
@@ -157,7 +162,7 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
         let Some(r) = data.get() else {
             return view! {
                 <div class="story-body">
-                    <span class="story-capy" inner_html=svg(Mood::Happy, &wear.get_untracked())></span>
+                    <span class="story-capy" inner_html=svg(Mood::Happy, &wear())></span>
                     <h2>"Chưa có gì để recap"</h2>
                     <p>{format!("Ghi vài khoản chi {} rồi quay lại nha!", label())}</p>
                 </div>
@@ -168,7 +173,7 @@ pub fn RecapStory(sheet: NodeRef<html::Dialog>, #[prop(into)] period: Signal<Per
             0 => view! {
                 <div class="story-body">
                     <p class="story-kicker">{format!("Recap {}", label())}</p>
-                    <span class="story-capy" inner_html=svg(mood(r.grade), &wear.get_untracked())></span>
+                    <span class="story-capy" inner_html=svg(mood(r.grade), &wear())></span>
                     <h2>"Capy tổng kết cho bạn nè!"</h2>
                     <p>{format!("{} khoản chi đã ghi", r.count)}</p>
                 </div>
