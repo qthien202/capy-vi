@@ -61,7 +61,8 @@ a.card-link { display: block; flex: none; color: var(--ink); font-weight: inheri
 
 /* ===== Phòng của Capy ===== */
 .room {
-  position: relative; flex: none; height: 268px; border-radius: 30px; overflow: hidden;
+  position: relative; flex: none; min-height: 268px; padding: 14px 14px 132px; border-radius: 30px; overflow: hidden;
+  display: flex; flex-direction: column; align-items: flex-end;
   background: var(--mint); border: var(--line); box-shadow: 0 6px 0 var(--ink);
   transition: background-color .4s ease;
 }
@@ -82,6 +83,7 @@ a.card-link { display: block; flex: none; color: var(--ink); font-weight: inheri
 .room.night .sky-dot { background: #FBF6EC; box-shadow: inset -5px -2px 0 #C9CEDB; }
 .room-plant { position: absolute; right: 18px; bottom: 58px; width: 40px; }
 .room-capy { position: absolute; left: 22px; bottom: 24px; padding: 0; z-index: 1; }
+.room-capy .capy { width: min(140px, 34vw) !important; }
 .room-capy .bob { display: block; }
 
 .coins { position: absolute; right: 74px; bottom: 34px; display: flex; flex-direction: column-reverse; align-items: center; z-index: 1; }
@@ -94,7 +96,7 @@ a.card-link { display: block; flex: none; color: var(--ink); font-weight: inheri
 .coins:empty, .coins:has(> .coin-tag:only-child) { bottom: 40px; }
 
 .talk {
-  position: absolute; right: 14px; top: 14px; width: 186px; padding: 12px 14px; border-radius: 22px; z-index: 2;
+  position: relative; width: min(186px, 54%); padding: 12px 14px; border-radius: 22px; z-index: 2;
   background: var(--card); border: var(--line); box-shadow: 0 4px 0 var(--ink);
 }
 .talk::after {
@@ -102,7 +104,8 @@ a.card-link { display: block; flex: none; color: var(--ink); font-weight: inheri
   border-right: var(--line); border-bottom: var(--line); transform: rotate(35deg) skew(10deg);
 }
 .talk-kicker { font-size: calc(13rem / 17); font-weight: 800; color: var(--muted); }
-.talk-total { font-size: 30px; line-height: 1.1; font-weight: 800; }
+.talk-total { font-size: min(30px, 7.5vw); line-height: 1.1; font-weight: 800; overflow-wrap: anywhere; }
+.talk-left { margin-top: 4px; font-size: calc(13rem / 17); font-weight: 900; }
 .talk-line { font-size: calc(13rem / 17); font-weight: 800; }
 
 /* Ngân sách ngày: 10 ô */

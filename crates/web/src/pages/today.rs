@@ -89,7 +89,7 @@ pub fn Today() -> impl IntoView {
             <button type="button" class="room-capy" aria-label="Tủ đồ của Capy" on:click=move |_| open_wardrobe(wardrobe)>
                 <span class="bob"><Capy mood wear=Signal::derive(move || worn(&wear.get(), &progress.get()).to_string()) size=140 /></span>
             </button>
-            <div class="coins" aria-label=coin_text>
+            <div class="coins" aria-hidden="true">
                 <span class="coin-tag">{coin_text}</span>
                 {move || (0..coins()).map(|i| view! { <i style=format!("--i:{i}")></i> }).collect_view()}
             </div>
@@ -97,6 +97,7 @@ pub fn Today() -> impl IntoView {
                 <p class="talk-kicker">"Hôm nay đã tiêu"</p>
                 <p class="num talk-total">{move || money::vnd(total.get())}</p>
                 <p class="talk-line">{line}</p>
+                <p class="talk-left">{move || if left() >= 0 { format!("Còn {}", money::vnd(left())) } else { format!("Lố {}", money::vnd(-left())) }}</p>
             </div>
         </section>
         <div class="meter rise" style="--d:100ms" role="progressbar" aria-label="Đã dùng ngân sách ngày"
@@ -122,7 +123,7 @@ pub fn Today() -> impl IntoView {
         <RecapStory sheet=story period=last_week />
 
         <div class="tiles rise" style="--d:140ms">
-            <div class="tile streak" aria-label=move || format!("Chuỗi {} ngày ghi chi tiêu", streak.get())>
+            <div class="tile streak" role="group" aria-label=move || format!("Chuỗi {} ngày ghi chi tiêu", streak.get())>
                 <span class="tile-ico" aria-hidden="true">"🔥"</span>
                 <span class="num">{move || streak.get()}</span>
                 <span class="tile-text">"ngày liền"</span>
@@ -135,7 +136,7 @@ pub fn Today() -> impl IntoView {
                 <span class="num">{move || jar_pct.get().map_or("Hũ".into(), |p| format!("{p}%"))}</span>
                 <span class="tile-text">{jar_name}</span>
             </a>
-            <div class="tile chal" class:done=move || { let (c, have) = challenge.get(); have >= c.need }
+            <div class="tile chal" role="group" class:done=move || { let (c, have) = challenge.get(); have >= c.need }
                 aria-label=move || { let (c, have) = challenge.get(); format!("Thử thách tuần: {}, {have}/{}", c.title, c.need) }>
                 <span class="tile-ico" aria-hidden="true">"🏆"</span>
                 <span class="num">{move || { let (c, have) = challenge.get(); format!("{}/{}", have.min(c.need), c.need) }}</span>
