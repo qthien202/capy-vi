@@ -1,7 +1,7 @@
 use capy_core::{expense, money, stats};
 use leptos::prelude::*;
 
-use crate::components::Icon;
+use crate::components::{Icon, Period, RecapStory, open_recap};
 use crate::state::AppState;
 use crate::time;
 
@@ -13,6 +13,8 @@ pub fn Stats() -> impl IntoView {
     let back = time::weekday_mon0(now);
 
     let week = RwSignal::new(false);
+    let story = NodeRef::<leptos::html::Dialog>::new();
+    let period = Signal::derive(move || if week.get() { Period::week(now, "tuần này") } else { Period::month(now) });
     let range = Memo::new(move |_| if week.get() { time::week_bounds(now) } else { time::month_bounds(y, m) });
     let items = Memo::new(move |_| {
         let (from, to) = range.get();
@@ -84,6 +86,12 @@ pub fn Stats() -> impl IntoView {
                 </label>
             </div>
         </header>
+
+        <button type="button" class="recap-cta toy rise press" style="--d:40ms" on:click=move |_| open_recap(story)>
+            <span class="recap-play" aria-hidden="true">"▶"</span>
+            <span>{move || format!("Xem recap {}", period.with(|p| p.label.clone()))}</span>
+        </button>
+        <RecapStory sheet=story period />
 
         <section class="donut-card toy rise" style="--d:80ms" aria-labelledby="by-cat">
             <h2 id="by-cat">{move || if week.get() { "Tuần này tiêu vào đâu?".to_string() } else { format!("Tháng {} tiêu vào đâu?", m + 1) }}</h2>
