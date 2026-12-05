@@ -161,8 +161,9 @@ pub fn Capture() -> impl IntoView {
     };
 
     let show_shot = move |blob: Option<Blob>| {
-        if let Some(b) = &blob {
-            scan(b.clone());
+        match &blob {
+            Some(b) => scan(b.clone()),
+            None => receipt_at.set(None), // ảnh lỗi: không giữ ngày của hóa đơn trước
         }
         set_shot(blob);
         step.set(Step::Form);
