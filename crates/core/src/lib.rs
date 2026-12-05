@@ -5,6 +5,7 @@ pub mod expense;
 pub mod feed;
 pub mod id;
 pub mod money;
+pub mod play;
 pub mod receipt;
 pub mod stats;
 pub mod sync;

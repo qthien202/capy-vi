@@ -8,6 +8,8 @@ const BUDGET: &str = "capy.daily_budget";
 const CURSOR: &str = "capy.sync_cursor";
 const USERNAME: &str = "capy.username";
 const AVATAR: &str = "capy.avatar";
+const WEAR: &str = "capy.wear";
+const SEEN: &str = "capy.seen_wears";
 pub const DEFAULT_BUDGET: i64 = 300_000;
 
 fn storage() -> Option<Storage> {
@@ -66,10 +68,28 @@ pub fn set_avatar(n: u8) {
     set(AVATAR, &n.to_string());
 }
 
+/// Món Capy đang đội (key trong `play::WEARS`).
+pub fn wear() -> String {
+    get(WEAR).unwrap_or_else(|| "quyt".into())
+}
+
+pub fn set_wear(key: &str) {
+    set(WEAR, key);
+}
+
+/// Các món đã báo "mở khóa" (để chỉ ăn mừng một lần).
+pub fn seen_wears() -> Vec<String> {
+    get(SEEN).map(|v| v.split(',').map(String::from).collect()).unwrap_or_default()
+}
+
+pub fn set_seen_wears(keys: &[&str]) {
+    set(SEEN, &keys.join(","));
+}
+
 /// Đăng xuất: quên tài khoản trên máy này (giữ ngân sách và đã xem giới thiệu).
 pub fn forget_account() {
     if let Some(s) = storage() {
-        for k in [CURSOR, USERNAME, AVATAR] {
+        for k in [CURSOR, USERNAME, AVATAR, WEAR, SEEN] {
             let _ = s.remove_item(k);
         }
     }
