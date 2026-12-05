@@ -43,6 +43,8 @@ pub fn Capture() -> impl IntoView {
     let ocr_lines = RwSignal::new(Vec::<String>::new());
     let bought = RwSignal::new(Vec::<Item>::new());
     let auto_amount = RwSignal::new(false);
+    // Giờ in trên hóa đơn (ảnh chọn từ thư viện thường là hóa đơn cũ); không có thì lấy lúc lưu.
+    let receipt_at = RwSignal::new(None::<i64>);
     // Ghi chú / danh sách món do OCR điền lần trước; chụp lại thì thay nếu người dùng chưa sửa.
     let auto_note = StoredValue::new(None::<String>);
     let auto_items = StoredValue::new(None::<Vec<Item>>);
@@ -105,6 +107,7 @@ pub fn Capture() -> impl IntoView {
         scan_run.update_value(|n| *n += 1);
         let run = scan_run.get_value();
         ocr_lines.set(Vec::new());
+        receipt_at.set(None);
         reading.set(true);
         // Ảnh mới: bỏ những gì OCR của ảnh cũ đã điền mà người dùng chưa đụng tới.
         if auto_amount.get_untracked() {
@@ -124,6 +127,14 @@ pub fn Capture() -> impl IntoView {
             }
             reading.set(false);
             let Some(text) = text else { return };
+            receipt_at.set(receipt::when(&text).and_then(|(y, m, d, hm)| {
+                let now = time::now();
+                let (h, min) = hm.unwrap_or((12, 0));
+                let t = time::at_hm(y, m as i32 - 1, d as i32, h as i32, min as i32);
+                // Chỉ tin ngày trong 60 ngày qua (OCR đọc nhầm thì thôi); hóa đơn hôm nay không in giờ → lúc lưu.
+                let fresh = t <= now + 5 * 60_000 && t > now - 60 * 86_400_000;
+                (fresh && !(hm.is_none() && t >= time::day_bounds(now).0)).then_some(t.min(now))
+            }));
             let found = receipt::items(&text);
             // Không thấy dòng tổng thì cộng các món.
             let total = receipt::total(&text).or_else(|| Some(found.iter().map(|i| i.price).sum()));
@@ -150,8 +161,9 @@ pub fn Capture() -> impl IntoView {
     };
 
     let show_shot = move |blob: Option<Blob>| {
-        if let Some(b) = &blob {
-            scan(b.clone());
+        match &blob {
+            Some(b) => scan(b.clone()),
+            None => receipt_at.set(None), // ảnh lỗi: không giữ ngày của hóa đơn trước
         }
         set_shot(blob);
         step.set(Step::Form);
@@ -200,7 +212,7 @@ pub fn Capture() -> impl IntoView {
             amount: value,
             category: category.get_untracked(),
             note: note.get_untracked().trim().to_string(),
-            spent_at: now,
+            spent_at: receipt_at.get_untracked().unwrap_or(now),
             photo_id: photo_id.clone(),
             updated_at: now,
             deleted: false,
@@ -225,6 +237,7 @@ pub fn Capture() -> impl IntoView {
         ocr_lines.set(Vec::new());
         bought.set(Vec::new());
         auto_amount.set(false);
+        receipt_at.set(None);
         amount.set(String::new());
         note.set(String::new());
         set_shot(None);
@@ -290,7 +303,10 @@ pub fn Capture() -> impl IntoView {
                 <figure class="preview">
                     <img class="shot" alt="Ảnh vừa chụp" src=move || shot_url.get().unwrap_or_default() />
                     <div class="shot-empty"><Icon name="image" class="" /></div>
-                    <figcaption>{move || format!("Hôm nay · {}", time::hhmm(time::now()))}</figcaption>
+                    <figcaption>{move || {
+                        let t = receipt_at.get().unwrap_or_else(time::now);
+                        format!("{} · {}", time::relative_day(t), time::hhmm(t))
+                    }}</figcaption>
                 </figure>
 
                 <Show when=move || reading.get()>
@@ -379,7 +395,10 @@ pub fn Capture() -> impl IntoView {
                 <p class="muted">
                     {move || saved.get().map(|e| {
                         let left = remaining();
-                        if left >= 0 {
+                        // Khoản của ngày khác (theo hóa đơn): nói rõ ngày đã ghi thay vì số dư hôm nay.
+                        if time::day_bounds(e.spent_at) != time::day_bounds(time::now()) {
+                            format!("{} · ghi vào {}, {}", e.category.label(), time::relative_day(e.spent_at).to_lowercase(), time::hhmm(e.spent_at))
+                        } else if left >= 0 {
                             format!("{} · hôm nay còn {}", e.category.label(), money::vnd(left))
                         } else {
                             format!("{} · hôm nay lố {} rồi", e.category.label(), money::vnd(-left))

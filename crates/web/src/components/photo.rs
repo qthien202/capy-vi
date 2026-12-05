@@ -24,7 +24,7 @@ pub fn PhotoCard(expense: Expense, #[prop(optional)] show_price: bool, #[prop(de
                     </div>
                 }.into_any(),
             }}
-            <figcaption>{label}{price}</figcaption>
+            <figcaption><span class="cap">{label}</span>{price}</figcaption>
         </figure>
         </a>
     }

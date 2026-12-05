@@ -39,7 +39,11 @@ pub fn Budget() -> impl IntoView {
                     prefs::set_daily_budget(v);
                 }
             />
-            <p class="muted">{move || format!("Khoảng {} mỗi tháng", money::vnd(state.budget.get() * 30))}</p>
+            <p class="muted">{move || {
+                // Cùng con số với Thống kê: ngân sách ngày × số ngày của tháng này.
+                let (y, m, _) = time::ymd(time::now());
+                format!("Cả tháng {} là {}", m + 1, money::vnd(state.budget.get() * time::days_in_month(y, m) as i64))
+            }}</p>
         </section>
 
         <section class="setting toy rise" style="--d:140ms" aria-labelledby="sync">
