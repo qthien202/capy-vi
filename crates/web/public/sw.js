@@ -16,6 +16,8 @@ self.addEventListener('activate', (e) => e.waitUntil(
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  // Kiểm bản mới (update.js) phải hỏi thẳng server, không lấy vỏ app trong cache.
+  if (e.request.cache === 'no-store') return;
 
   // Trang: ưu tiên mạng để có bản mới, mất mạng thì dùng bản đã lưu.
   // File tĩnh (tên có hash từ Trunk): ưu tiên cache.
