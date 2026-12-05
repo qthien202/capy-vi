@@ -26,6 +26,11 @@ fn left_text(g: Goal, p: &Progress) -> String {
     }
 }
 
+/// Món đang đội nếu còn mở khóa (hạ ngân sách / xóa khoản chi có thể khóa lại), không thì quả quýt.
+pub fn worn(wear: &str, p: &Progress) -> &'static str {
+    WEARS.iter().find(|w| w.key == wear && w.goal.done(p)).map_or(WEARS[0].key, |w| w.key)
+}
+
 pub fn open(sheet: NodeRef<html::Dialog>) {
     if let Some(d) = sheet.get_untracked() {
         let _ = d.show_modal();
@@ -55,7 +60,7 @@ pub fn Wardrobe(sheet: NodeRef<html::Dialog>, wear: RwSignal<String>, #[prop(int
                         let unlocked = move || w.goal.done(&progress.get());
                         view! {
                             <button type="button" class="wear press" class:locked=move || !unlocked()
-                                aria-pressed=move || (wear.get() == key).to_string()
+                                aria-pressed=move || (worn(&wear.get(), &progress.get()) == key).to_string()
                                 aria-disabled=move || (!unlocked()).to_string()
                                 on:click=move |_| if unlocked() {
                                     wear.set(key.into());
@@ -64,7 +69,7 @@ pub fn Wardrobe(sheet: NodeRef<html::Dialog>, wear: RwSignal<String>, #[prop(int
                                 <span class="wear-art" inner_html=svg(Mood::Happy, key)></span>
                                 <span class="wear-name">{w.name}</span>
                                 <span class="wear-goal">{move || if unlocked() {
-                                    if wear.get() == key { "Đang đội".to_string() } else { goal_text(w.goal) }
+                                    if worn(&wear.get(), &progress.get()) == key { "Đang đội".to_string() } else { goal_text(w.goal) }
                                 } else {
                                     format!("🔒 {} · {}", goal_text(w.goal), left_text(w.goal, &progress.get()))
                                 }}</span>

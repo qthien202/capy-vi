@@ -14,4 +14,4 @@ pub use icon::Icon;
 pub use items::{ItemsEditor, ItemsList};
 pub use photo::{PhotoCard, PhotoImg};
 pub use tab_bar::TabBar;
-pub use wardrobe::{UnlockBanner, Wardrobe, WeekChallenge, open as open_wardrobe};
+pub use wardrobe::{UnlockBanner, Wardrobe, WeekChallenge, open as open_wardrobe, worn};

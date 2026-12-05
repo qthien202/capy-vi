@@ -4,7 +4,7 @@ use capy_core::{Expense, expense, money, play, stats};
 use leptos::html;
 use leptos::prelude::*;
 
-use crate::components::{Capy, ExpenseRow, Icon, PhotoCard, UnlockBanner, Wardrobe, WeekChallenge, open_wardrobe};
+use crate::components::{Capy, ExpenseRow, Icon, PhotoCard, UnlockBanner, Wardrobe, WeekChallenge, open_wardrobe, worn};
 use crate::state::AppState;
 use crate::{prefs, time};
 
@@ -75,7 +75,7 @@ pub fn Today() -> impl IntoView {
                     <circle cx="12" cy="12" r="10" fill="#FFD84D" stroke="#1B2340" stroke-width="2"></circle>
                     <path d="M12 8v8" stroke="#1B2340" stroke-width="2" stroke-linecap="round"></path>
                 </svg>
-                <span class="bob"><Capy mood wear /></span>
+                <span class="bob"><Capy mood wear=Signal::derive(move || worn(&wear.get(), &progress.get()).to_string()) /></span>
             </button>
         </section>
         <Wardrobe sheet=wardrobe wear progress />
