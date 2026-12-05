@@ -10,6 +10,7 @@ const USERNAME: &str = "capy.username";
 const AVATAR: &str = "capy.avatar";
 const WEAR: &str = "capy.wear";
 const SEEN: &str = "capy.seen_wears";
+const RECAP: &str = "capy.recap_seen";
 pub const DEFAULT_BUDGET: i64 = 300_000;
 
 fn storage() -> Option<Storage> {
@@ -86,10 +87,19 @@ pub fn set_seen_wears(keys: &[&str]) {
     set(SEEN, &keys.join(","));
 }
 
+/// Tuần (play::week_no) đã xem lời mời recap tuần trước.
+pub fn recap_seen() -> i64 {
+    get(RECAP).and_then(|v| v.parse().ok()).unwrap_or(i64::MIN)
+}
+
+pub fn set_recap_seen(week: i64) {
+    set(RECAP, &week.to_string());
+}
+
 /// Đăng xuất: quên tài khoản trên máy này (giữ ngân sách và đã xem giới thiệu).
 pub fn forget_account() {
     if let Some(s) = storage() {
-        for k in [CURSOR, USERNAME, AVATAR, WEAR, SEEN] {
+        for k in [CURSOR, USERNAME, AVATAR, WEAR, SEEN, RECAP] {
             let _ = s.remove_item(k);
         }
     }

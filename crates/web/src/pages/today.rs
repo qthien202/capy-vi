@@ -4,7 +4,9 @@ use capy_core::{Expense, expense, money, play, stats};
 use leptos::html;
 use leptos::prelude::*;
 
-use crate::components::{Capy, ExpenseRow, Icon, PhotoCard, UnlockBanner, Wardrobe, WeekChallenge, open_wardrobe, worn};
+use crate::components::{
+    Capy, ExpenseRow, Icon, Period, PhotoCard, RecapStory, UnlockBanner, Wardrobe, WeekChallenge, build_recap, open_recap, open_wardrobe, worn,
+};
 use crate::state::AppState;
 use crate::{prefs, time};
 
@@ -26,6 +28,15 @@ pub fn Today() -> impl IntoView {
     let mood = Signal::derive(move || play::mood(total.get(), budget.get()));
     let progress = Memo::new(move |_| {
         state.expenses.with(|v| play::progress(&crate::play::all_days(v, now), budget.get(), crate::play::photos(v, i64::MIN, i64::MAX)))
+    });
+    // Thứ Hai, thứ Ba: mời xem recap tuần trước (một lần mỗi tuần, chỉ khi tuần trước có ghi chi).
+    let story = NodeRef::<html::Dialog>::new();
+    let last_week = Period::week(time::week_bounds(now).0 - 1, "tuần trước");
+    let week = crate::play::week_no(now);
+    let recap_new = RwSignal::new(time::weekday_mon0(now) <= 1 && prefs::recap_seen() != week);
+    let show_recap = Memo::new({
+        let p = last_week.clone();
+        move |_| recap_new.get() && build_recap(&p).is_some()
     });
     let challenge = Memo::new(move |_| {
         let (mon, sun) = time::week_bounds(now);
@@ -80,6 +91,20 @@ pub fn Today() -> impl IntoView {
         </section>
         <Wardrobe sheet=wardrobe wear progress />
         <UnlockBanner sheet=wardrobe progress />
+        <Show when=move || show_recap.get()>
+            <button type="button" class="unlock recap-banner toy rise press" on:click=move |_| {
+                prefs::set_recap_seen(week);
+                recap_new.set(false);
+                open_recap(story);
+            }>
+                <span class="unlock-burst" aria-hidden="true">"✨"</span>
+                <span class="unlock-text">
+                    <strong>"Recap tuần trước đã sẵn sàng!"</strong>
+                    <span>"Xem Capy chấm điểm tuần qua"</span>
+                </span>
+            </button>
+        </Show>
+        <RecapStory sheet=story period=last_week />
         <WeekChallenge state=challenge />
 
         <section class="rise" style="--d:160ms" aria-labelledby="moments">

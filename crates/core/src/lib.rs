@@ -6,6 +6,7 @@ pub mod feed;
 pub mod id;
 pub mod money;
 pub mod play;
+pub mod recap;
 pub mod receipt;
 pub mod stats;
 pub mod sync;
