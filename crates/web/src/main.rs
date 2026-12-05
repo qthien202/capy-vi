@@ -3,6 +3,7 @@ mod camera;
 mod components;
 mod db;
 mod ocr;
+mod play;
 mod pages;
 mod prefs;
 mod splash;

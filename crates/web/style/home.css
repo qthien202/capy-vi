@@ -19,8 +19,48 @@
   animation: grow 1.2s var(--soft-spring) .3s both;
 }
 
-.mascot-stage { position: relative; width: 104px; height: 110px; flex: none; perspective: 300px; }
-.mascot-stage img { position: absolute; left: 0; bottom: 0; }
+.mascot-stage { position: relative; width: 104px; height: 110px; flex: none; perspective: 300px; padding: 0; }
+.mascot-stage .bob { position: absolute; left: 0; bottom: 0; }
+.capy { display: block; }
+.capy svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* Tủ đồ của Capy */
+.wardrobe-stats { margin: -8px 0 14px; font-size: calc(14rem / 17); font-weight: 700; }
+.wear-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding-bottom: 8px; }
+.wear {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 10px; min-height: 44px;
+  background: var(--card); border: var(--line); border-radius: 20px; box-shadow: var(--lift); text-align: center;
+}
+.wear-art { display: block; width: 84px; }
+.wear-art svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wear-name { font-weight: 900; }
+.wear-goal { font-size: calc(12rem / 17); font-weight: 700; color: var(--muted); }
+.wear[aria-pressed="true"] { background: var(--food); transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.wear[aria-pressed="true"] .wear-goal { color: var(--ink); }
+.wear.locked { background: var(--soft); box-shadow: none; }
+.wear.locked .wear-art { filter: grayscale(1); opacity: .45; }
+
+/* Món mới mở khóa */
+.unlock { display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-align: left; background: var(--drink); color: var(--ink); }
+.unlock-burst { font-size: 30px; line-height: 1; animation: wiggle 1.6s ease-in-out infinite; --t: 8deg; }
+.unlock-text { display: flex; flex-direction: column; gap: 2px; }
+.unlock-text strong { font-weight: 900; }
+.unlock-text span { font-size: calc(13rem / 17); font-weight: 700; }
+
+/* Thử thách tuần */
+.challenge { padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
+.challenge-head { display: flex; align-items: baseline; justify-content: space-between; }
+.challenge-head h2 { font-size: calc(17rem / 17); font-weight: 800; }
+.challenge-head .num { font-size: calc(20rem / 17); font-weight: 800; }
+.challenge-goal { font-weight: 800; }
+.challenge-note { font-size: calc(13rem / 17); font-weight: 700; }
+.challenge.done { background: var(--mint); }
+.challenge.done .challenge-note { color: var(--ink); }
+/* Thẻ chính đổi màu theo tâm trạng Capy: sắp hết ngân sách → vàng, lố → cam */
+.summary { transition: background-color .4s ease; }
+.summary.worried { background: var(--drink); }
+.summary.sad { background: var(--food); }
+.challenge.done .bar span { background: var(--drink); }
 .mascot-stage .coin { position: absolute; right: -2px; top: 0; z-index: 1; }
 
 .moments { display: flex; gap: 14px; overflow-x: auto; margin: 4px -20px 0; padding: 10px 20px 16px; scrollbar-width: none; }

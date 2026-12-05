@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 
-use capy_core::{Expense, expense, money, stats};
+use capy_core::{Expense, expense, money, play, stats};
+use leptos::html;
 use leptos::prelude::*;
 
-use crate::components::{ExpenseRow, Icon, PhotoCard};
+use crate::components::{Capy, ExpenseRow, Icon, PhotoCard, UnlockBanner, Wardrobe, WeekChallenge, open_wardrobe};
 use crate::state::AppState;
-use crate::time;
+use crate::{prefs, time};
 
 #[component]
 pub fn Today() -> impl IntoView {
@@ -19,6 +20,19 @@ pub fn Today() -> impl IntoView {
     let streak = Memo::new(move |_| state.expenses.with(|v| streak_days(v, now)));
 
     let budget = state.budget;
+    // Nuôi Capy: tâm trạng theo mức tiêu hôm nay, tủ đồ mở theo thành tích, thử thách tuần.
+    let wear = RwSignal::new(prefs::wear());
+    let wardrobe = NodeRef::<html::Dialog>::new();
+    let mood = Signal::derive(move || play::mood(total.get(), budget.get()));
+    let progress = Memo::new(move |_| {
+        state.expenses.with(|v| play::progress(&crate::play::all_days(v, now), budget.get(), crate::play::photos(v, i64::MIN, i64::MAX)))
+    });
+    let challenge = Memo::new(move |_| {
+        let (mon, sun) = time::week_bounds(now);
+        state.expenses.with(|v| {
+            play::challenge(crate::play::week_no(now), &crate::play::days(v, mon, now), budget.get(), crate::play::photos(v, mon, sun))
+        })
+    });
     let pct = move || (total.get() * 100 / budget.get().max(1)).clamp(0, 100);
     let left_text = move || {
         let left = budget.get() - total.get();
@@ -45,7 +59,8 @@ pub fn Today() -> impl IntoView {
             </Show>
         </header>
 
-        <section class="summary rise" style="--d:80ms" aria-label="Tổng chi hôm nay">
+        <section class="summary rise" style="--d:80ms" aria-label="Tổng chi hôm nay"
+            class:worried=move || mood.get() == play::Mood::Worried class:sad=move || mood.get() == play::Mood::Sad>
             <div class="summary-text">
                 <p class="label">"Hôm nay đã tiêu"</p>
                 <p class="num total">{move || money::vnd(total.get())}</p>
@@ -55,14 +70,17 @@ pub fn Today() -> impl IntoView {
                 </div>
                 <p class="label">{left_text}</p>
             </div>
-            <div class="mascot-stage" aria-hidden="true">
-                <svg class="coin" viewBox="0 0 24 24" width="26" height="26">
+            <button type="button" class="mascot-stage" aria-label="Tủ đồ của Capy" on:click=move |_| open_wardrobe(wardrobe)>
+                <svg class="coin" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
                     <circle cx="12" cy="12" r="10" fill="#FFD84D" stroke="#1B2340" stroke-width="2"></circle>
                     <path d="M12 8v8" stroke="#1B2340" stroke-width="2" stroke-linecap="round"></path>
                 </svg>
-                <img class="bob" src="/img/capy.svg" alt="" width="104" height="99" />
-            </div>
+                <span class="bob"><Capy mood wear /></span>
+            </button>
         </section>
+        <Wardrobe sheet=wardrobe wear progress />
+        <UnlockBanner sheet=wardrobe progress />
+        <WeekChallenge state=challenge />
 
         <section class="rise" style="--d:160ms" aria-labelledby="moments">
             <div class="section-head">
