@@ -40,6 +40,7 @@
 .row .text { flex: 1; min-width: 0; }
 .row .name, .row .meta { display: block; }
 .row .name { font-size: calc(16rem / 17); font-weight: 800; }
+.row .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .row .meta { margin-top: 2px; font-size: calc(13rem / 17); font-weight: 600; color: var(--muted); }
 .row .amount { font-size: calc(17rem / 17); font-weight: 800; }
 

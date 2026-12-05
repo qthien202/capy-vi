@@ -19,6 +19,11 @@ pub fn midnight(year: i32, month: i32, day: i32) -> i64 {
     Date::new_with_year_month_day(year as u32, month, day).get_time() as i64
 }
 
+/// Mốc thời gian của (năm, tháng 0-11, ngày, giờ, phút) theo giờ máy.
+pub fn at_hm(year: i32, month: i32, day: i32, h: i32, min: i32) -> i64 {
+    Date::new_with_year_month_day_hr_min(year as u32, month, day, h, min).get_time() as i64
+}
+
 /// (năm, tháng 0-11, ngày 1-31) của một mốc thời gian.
 pub fn ymd(ms: i64) -> (i32, i32, i32) {
     let d = at(ms);

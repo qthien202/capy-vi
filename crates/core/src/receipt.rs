@@ -83,6 +83,47 @@ pub fn total(text: &str) -> Option<i64> {
     lines.iter().filter(|l| !has(l, NOT_FALLBACK)).flat_map(|l| amounts(l)).filter(|&(_, grouped)| grouped).map(|(a, _)| a).max()
 }
 
+/// (năm, tháng 1-12, ngày, giờ:phút nếu có)
+pub type Stamp = (i32, u32, u32, Option<(u32, u32)>);
+
+/// Ngày giờ in trên hóa đơn: (năm, tháng 1-12, ngày, giờ:phút nếu có). Nhận 04/12/2026, 4-12-26,
+/// 04.12.2026, 2026-12-04; giờ lấy trên cùng dòng với ngày, không có thì giờ đầu tiên trong hóa đơn.
+pub fn when(text: &str) -> Option<Stamp> {
+    let tokens = |l: &str| -> Vec<String> {
+        l.split(|c: char| !(c.is_ascii_digit() || "/-.:".contains(c))).map(|t| t.trim_matches(|c: char| !c.is_ascii_digit()).to_string()).collect()
+    };
+    let time = |l: &str| tokens(l).iter().find_map(|t| clock(t));
+    let (line, date) = text.lines().find_map(|l| tokens(l).iter().find_map(|t| date(t)).map(|d| (l, d)))?;
+    let hm = time(line).or_else(|| text.lines().find_map(time));
+    Some((date.0, date.1, date.2, hm))
+}
+
+fn date(t: &str) -> Option<(i32, u32, u32)> {
+    let sep = t.chars().find(|c| "/-.".contains(*c))?;
+    let p: Vec<&str> = t.split(sep).collect();
+    if p.len() != 3 || p.iter().any(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let (y, m, d) = match (p[0].len(), p[1].len(), p[2].len()) {
+        (4, 1..=2, 1..=2) => (p[0], p[1], p[2]),
+        (1..=2, 1..=2, 2 | 4) => (p[2], p[1], p[0]),
+        _ => return None,
+    };
+    let y: i32 = y.parse().ok()?;
+    let y = if y < 100 { 2000 + y } else { y };
+    let (m, d): (u32, u32) = (m.parse().ok()?, d.parse().ok()?);
+    ((1..=12).contains(&m) && (1..=31).contains(&d) && (2000..=2100).contains(&y)).then_some((y, m, d))
+}
+
+fn clock(t: &str) -> Option<(u32, u32)> {
+    let p: Vec<&str> = t.split(':').collect();
+    if !(2..=3).contains(&p.len()) || p[0].is_empty() || p[0].len() > 2 || p[1].len() != 2 {
+        return None;
+    }
+    let (h, m): (u32, u32) = (p[0].parse().ok()?, p[1].parse().ok()?);
+    (h < 24 && m < 60).then_some((h, m))
+}
+
 /// Các số tiền ≥ 1.000đ trên một dòng, kèm cờ "viết có dấu phân cách nghìn".
 /// Một số chỉ dùng một loại dấu: 125.000 / 125,000 / 1 250 000; "2 150.000" là SL 2 và giá 150.000.
 fn amounts(line: &str) -> Vec<(i64, bool)> {
@@ -194,6 +235,17 @@ mod tests {
     #[test]
     fn falls_back_to_the_largest_money_like_number() {
         assert_eq!(total("Bún bò 45.000\nTrà đá 5.000\nSĐT 0909123456\nTiền khách đưa 100.000"), Some(45_000));
+    }
+
+    #[test]
+    fn reads_the_receipt_date() {
+        assert_eq!(when(BILL), Some((2026, 12, 4, Some((15, 2)))));
+        assert_eq!(when("Ngay 4-12-26\nGio: 9:05:33"), Some((2026, 12, 4, Some((9, 5)))));
+        assert_eq!(when("2026-12-04 21:40 POS 3"), Some((2026, 12, 4, Some((21, 40)))));
+        assert_eq!(when("Date: 04.12.2026"), Some((2026, 12, 4, None)));
+        // Tiền, số điện thoại, giờ không có ngày: không phải ngày
+        assert_eq!(when("Tổng 1.250.000\nSĐT 0909-123-456\n15:02"), None);
+        assert_eq!(when("32/13/2026"), None);
     }
 
     #[test]
